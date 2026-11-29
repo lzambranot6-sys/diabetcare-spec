@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal paciente — DiabetCare</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dc-theme');
+        document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-shell">
+      <div class="login-panel login-panel-brand">
+        <div class="login-badge"><span class="login-badge-dot"></span>Portal del paciente</div>
+        <div class="login-logo">Diabet<span>Care</span></div>
+        <p class="login-tagline">Consulta citas, diagnósticos y recetas desde tu celular o PC</p>
+        <ul class="login-features">
+          <li><span class="lf-icon">1</span> Usa el código PAC-… que te envió tu clínica (o te dieron en recepción)</li>
+          <li><span class="lf-icon">2</span> Crea aquí tu usuario y contraseña</li>
+          <li><span class="lf-icon">3</span> Solo después podrás iniciar sesión en DiabetCare</li>
+        </ul>
+      </div>
+      <div class="login-panel login-panel-form">
+        <div class="login-form-header">
+          <h1>Crear acceso de paciente</h1>
+          <p>Sin este paso no puedes entrar, aunque la clínica ya te haya registrado</p>
+        </div>
+        {% if error %}
+        <div class="flash flash-error">{{ error }}</div>
+        {% endif %}
+        <form method="post" class="login-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="form-group">
+            <label>Código de paciente</label>
+            <input type="text" name="codigo_paciente" required
+                   value="{{ form.codigo_paciente }}"
+                   placeholder="PAC-000001" style="text-transform:uppercase;">
+          </div>
+          <div class="form-group">
+            <label>Nombre (opcional)</label>
+            <input type="text" name="nombre" value="{{ form.nombre }}"
+                   placeholder="Como quieres aparecer">
+          </div>
+          <div class="form-group">
+            <label>Usuario</label>
+            <input type="text" name="username" required value="{{ form.username }}"
+                   pattern="[a-z0-9_]{3,30}" placeholder="tu_usuario">
+          </div>
+          <div class="form-group">
+            <label>Contraseña</label>
+            <input type="password" name="password" required minlength="6">
+          </div>
+          <div class="form-group">
+            <label>Confirmar contraseña</label>
+            <input type="password" name="password2" required minlength="6">
+          </div>
+          <button type="submit" class="btn-primary login-btn">Crear mi acceso</button>
+        </form>
+        <p class="login-hint" style="margin-top:16px;text-align:center;">
+          ¿Ya creaste tu acceso? <a href="/login" style="color:var(--color-primary);">Iniciar sesión</a>
+          · Médicos: <a href="/registro" style="color:var(--color-primary);">Registro médico</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

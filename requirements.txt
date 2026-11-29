@@ -5,3 +5,6 @@ pandas
 numpy
 werkzeug
 psycopg2-binary
+reportlab
+python-dotenv>=1.0
+flask-wtf>=1.2

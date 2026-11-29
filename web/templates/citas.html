@@ -1,0 +1,310 @@
+{% extends "base.html" %}
+{% block title %}Citas — DiabetCare{% endblock %}
+{% block content %}
+
+{% set cod_clase = {'PROG': 'estado-prog', 'CONF': 'estado-conf', 'ATEN': 'estado-aten', 'NOAS': 'estado-noas', 'CANC': 'estado-canc'} %}
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="calendar-days" class="dc-icon-sm"></i> Pacientes y agenda</p>
+    <h1 class="page-title">Citas</h1>
+    <p class="page-subtitle">
+      {% if solo_mis_citas %}Tu agenda: solo ves las citas asignadas a ti.
+      {% elif puede.admin_clinica %}Agenda de tu clínica. Puedes agendar, cancelar y registrar inasistencias; marcar una cita como atendida le corresponde al médico.
+      {% elif puede.admin_global %}Supervisión de la agenda de todas las clínicas (solo lectura).
+      {% else %}Agenda clínica.{% endif %}
+    </p>
+  </div>
+  {% if puede.agenda %}
+  <div class="page-header-actions">
+    <button type="button" class="btn-primary" onclick="abrirModal('modal-cita')"><i data-lucide="calendar-plus" class="dc-icon-sm"></i> Agendar cita</button>
+  </div>
+  {% endif %}
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de citas">
+  <div class="kpi"><span class="kpi-valor">{{ stats.total|celda }}</span><span class="kpi-etiqueta">Citas en total</span></div>
+  <div class="kpi kpi-acento"><span class="kpi-valor">{{ stats.programadas|celda }}</span><span class="kpi-etiqueta">Pendientes</span><span class="kpi-pista">Programadas o confirmadas</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ stats.atendidas|celda }}</span><span class="kpi-etiqueta">Atendidas</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ stats.no_asistio|celda }}</span><span class="kpi-etiqueta">No asistió</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ stats.canceladas|celda }}</span><span class="kpi-etiqueta">Canceladas</span></div>
+</section>
+
+<details class="nota">
+  <summary><i data-lucide="info" class="dc-icon-sm"></i><span><strong>Qué significa cada estado.</strong> <u>Ver explicación</u></span></summary>
+  <ul class="leyenda-estados">
+    <li><span class="estado estado-prog">Programada</span>Agendada y pendiente; el paciente aún no la confirmó.</li>
+    <li><span class="estado estado-conf">Confirmada</span>Sigue pendiente, pero el paciente confirmó que asistirá. No significa que ya se atendió.</li>
+    <li><span class="estado estado-aten">Atendida</span>La consulta ocurrió y el médico la registró como realizada. Solo el médico de la cita, y solo desde su fecha.</li>
+    <li><span class="estado estado-noas">No asistió</span>Llegó la fecha y el paciente no se presentó.</li>
+    <li><span class="estado estado-canc">Cancelada</span>No se realizará. El paciente lo ve en su portal.</li>
+  </ul>
+  <p>Atendida, No asistió y Cancelada son definitivas. Agendan, confirman y cancelan el médico (en su agenda) y la administración de la clínica (en su clínica); el paciente solo consulta sus citas.</p>
+</details>
+
+<nav class="filtro-chips" aria-label="Filtrar por estado">
+  <a href="/citas" class="chip-filtro{% if not estado %} is-on{% endif %}"{% if not estado %} aria-current="true"{% endif %}>Todas</a>
+  {% for e in estados %}
+  <a href="/citas?estado={{ e[0] }}" class="chip-filtro{% if estado == e[0]|string %} is-on{% endif %}"{% if estado == e[0]|string %} aria-current="true"{% endif %}>{{ e[1] }}</a>
+  {% endfor %}
+</nav>
+
+<div class="panel">
+  <div class="tabla-scroll">
+  <table class="tabla-tarjetas">
+    <thead>
+      <tr>
+        <th>Fecha y hora</th>
+        <th>Paciente</th>
+        <th>Médico</th>
+        <th>Clínica</th>
+        <th>Estado</th>
+        <th>Motivo</th>
+        <th><span class="sr-only">Acciones</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td class="nowrap" data-label="Fecha"><strong>{{ r[1]|fecha }}</strong></td>
+        <td data-label="Paciente">{{ r[2] }} {{ r[3] }}</td>
+        <td data-label="Médico">{{ r[4] or '—' }}</td>
+        <td data-label="Clínica">{{ r[5] or '—' }}</td>
+        <td data-label="Estado"><span class="estado {{ cod_clase.get(r[7], 'estado-prog') }}">{{ r[6] or '—' }}</span></td>
+        <td class="celda-texto" data-label="Motivo">{{ r[8] or '—' }}</td>
+        <td class="acciones">
+          {% if r[7] in ('PROG', 'CONF') and puede.agenda %}
+          {% set ya_llego = r[1] and r[1].date() <= hoy %}
+          <div class="acciones-fila">
+            <button type="button" class="btn-action" title="Cambiar fecha u hora" onclick='abrirReprogramar({{ r[0] }}, {{ (r[1].strftime("%Y-%m-%dT%H:%M") if r[1] else "")|tojson }}, {{ (r[8] or "")|tojson }}, {{ (r[7] == "CONF")|tojson }})'><i data-lucide="calendar-clock" class="dc-icon-sm"></i> Reprogramar</button>
+            {% if r[7] == 'PROG' %}
+            <form method="post" action="/citas/{{ r[0] }}/estado"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="estado" value="CONF">
+              <button type="submit" class="btn-action" title="El paciente confirmó que asistirá"><i data-lucide="calendar-check" class="dc-icon-sm"></i> Confirmar</button>
+            </form>
+            {% endif %}
+            {% if puede.clinico and ya_llego %}
+            <form method="post" action="/citas/{{ r[0] }}/estado" onsubmit="return confirm('¿Marcar esta cita como atendida?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="estado" value="ATEN">
+              <button type="submit" class="btn-action btn-action-ok" title="Marcar como atendida"><i data-lucide="check" class="dc-icon-sm"></i> Atendida</button>
+            </form>
+            {% endif %}
+            {% if ya_llego %}
+            <form method="post" action="/citas/{{ r[0] }}/estado" onsubmit="return confirm('¿Registrar que el paciente no asistió?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="estado" value="NOAS">
+              <button type="submit" class="btn-action" title="Registrar inasistencia">No asistió</button>
+            </form>
+            {% endif %}
+            <form method="post" action="/citas/{{ r[0] }}/estado" onsubmit="return confirm('¿Cancelar esta cita? El paciente lo verá en su portal.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="estado" value="CANC">
+              <button type="submit" class="btn-action btn-action-danger" title="Cancelar la cita">Cancelar</button>
+            </form>
+          </div>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7">
+        <div class="vacio"><i data-lucide="calendar-x"></i><strong>No hay citas{% if estado %} con este estado{% endif %}</strong>
+          <span>{% if puede.agenda %}Usa «Agendar cita» para programar una nueva.{% else %}Cuando se agenden citas aparecerán aquí.{% endif %}</span></div>
+      </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="Páginas">
+  {% if page > 1 %}<a href="?page={{ page-1 }}&estado={{ estado }}">← Anterior</a>{% endif %}
+  <span class="pagination-info">Página {{ page }} de {{ total_pages }}</span>
+  {% if page < total_pages %}<a href="?page={{ page+1 }}&estado={{ estado }}">Siguiente →</a>{% endif %}
+</nav>
+{% endif %}
+
+{% if puede.agenda %}
+<div class="modal-overlay" id="modal-cita" role="dialog" aria-modal="true" aria-labelledby="titulo-cita">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 class="dc-heading-icon" id="titulo-cita"><i data-lucide="calendar-plus" class="dc-icon-inline"></i> Agendar cita</h3>
+    <form method="post" action="/citas/crear" id="form-cita" onsubmit="return validarPaciente()"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" style="margin:14px 0;">
+        <label >Paciente</label>
+        <div class="paciente-search">
+          <input type="text" id="pac-search" autocomplete="off" class="dc-field-input"
+                 placeholder="Buscar por nombre o código (PAC-...)">
+          <input type="hidden" name="id_paciente" id="id_paciente" required>
+          <div id="pac-selected" class="pac-selected" style="display:none;"></div>
+          <ul id="pac-results" class="pac-results"></ul>
+          <p style="color:var(--color-text-dim);font-size:12px;margin-top:6px;">
+            Escribe para filtrar o selecciona de la lista (últimos pacientes registrados).
+          </p>
+        </div>
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label >Médico</label>
+        {% if solo_mis_citas and medicos_opts|length == 1 %}
+        <input type="hidden" name="id_medico" value="{{ medicos_opts[0][0] }}">
+        <input type="text" value="{{ medicos_opts[0][1] }}" readonly class="dc-field-input" style="opacity:0.85;">
+        {% else %}
+        <select name="id_medico" required class="dc-field-input">
+          {% for m in medicos_opts %}
+          <option value="{{ m[0] }}">{{ m[1] }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label for="cita-espacio">{{ 'Clínica' if current_user.is_admin else 'Espacio de trabajo' }}</label>
+        {% if clinicas_opts|length == 1 %}
+        <input type="hidden" name="id_clinica" value="{{ clinicas_opts[0][0] }}">
+        <input type="text" id="cita-espacio" value="{{ clinicas_opts[0][1] }}" readonly class="dc-field-input">
+        <small class="texto-suave">La cita se registra en tu espacio activo. Para usar otro, cámbialo en el menú lateral.</small>
+        {% elif not clinicas_opts %}
+        <p class="form-error" role="alert">Tu cuenta no tiene un espacio de trabajo activo: no se puede agendar.</p>
+        {% else %}
+        <select name="id_clinica" id="cita-espacio" required class="dc-field-input">
+          {% for c in clinicas_opts %}
+          <option value="{{ c[0] }}">{{ c[1] }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label >Fecha y hora</label>
+        <input type="datetime-local" name="fecha_hora" required class="dc-field-input">
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label >Estado</label>
+        <select name="id_estado_cita" class="dc-field-input">
+          {% for e in estados if (e[1] or '')|lower in ('programada', 'confirmada') %}
+          <option value="{{ e[0] }}">{{ e[1] }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label >Motivo</label>
+        <input type="text" name="motivo" placeholder="Control de glucosa, seguimiento..." class="dc-field-input">
+      </div>
+      <div class="form-group" style="margin:14px 0;">
+        <label >Notas</label>
+        <textarea name="notas" rows="2" class="dc-field-input"></textarea>
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-cita')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Agendar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endif %}
+
+<script>
+var _buscarPacientes = null;
+
+function abrirModal(id) {
+  document.getElementById(id).classList.add('active');
+  var s = document.getElementById('pac-search');
+  if (s) {
+    s.value = '';
+    s.focus();
+    if (_buscarPacientes) _buscarPacientes('');
+  }
+  document.getElementById('id_paciente').value = '';
+  document.getElementById('pac-selected').style.display = 'none';
+  var list = document.getElementById('pac-results');
+  if (list) list.style.display = 'block';
+}
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+
+function validarPaciente() {
+  if (!document.getElementById('id_paciente').value) {
+    alert('Busca y selecciona un paciente de la lista.');
+    document.getElementById('pac-search').focus();
+    return false;
+  }
+  return true;
+}
+
+(function () {
+  var input = document.getElementById('pac-search');
+  if (!input) return;
+  var hidden = document.getElementById('id_paciente');
+  var list = document.getElementById('pac-results');
+  var selected = document.getElementById('pac-selected');
+  var timer = null;
+
+  function render(items) {
+    list.innerHTML = '';
+    if (!items.length) {
+      list.innerHTML = '<li class="pac-empty">Sin resultados</li>';
+      list.style.display = 'block';
+      return;
+    }
+    items.forEach(function (p) {
+      var li = document.createElement('li');
+      li.textContent = p.label;
+      li.dataset.id = p.id;
+      li.dataset.label = p.label;
+      li.addEventListener('click', function () {
+        hidden.value = p.id;
+        selected.textContent = 'Seleccionado: ' + p.label;
+        selected.style.display = 'block';
+        input.value = p.nombre;
+        list.style.display = 'none';
+      });
+      list.appendChild(li);
+    });
+    list.style.display = 'block';
+  }
+
+  function buscar(q) {
+    fetch('/citas/buscar-pacientes?q=' + encodeURIComponent(q))
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function () {
+        list.innerHTML = '<li class="pac-empty">Error al buscar</li>';
+        list.style.display = 'block';
+      });
+  }
+  _buscarPacientes = buscar;
+
+  input.addEventListener('input', function () {
+    hidden.value = '';
+    selected.style.display = 'none';
+    clearTimeout(timer);
+    var q = input.value.trim();
+    timer = setTimeout(function () { buscar(q); }, 250);
+  });
+
+  input.addEventListener('focus', function () {
+    if (!hidden.value) buscar(input.value.trim());
+  });
+})();
+</script>
+
+
+<div class="modal-overlay" id="modal-reprogramar" role="dialog" aria-modal="true" aria-labelledby="titulo-reprogramar">
+  <div class="modal-box">
+    <h3 id="titulo-reprogramar">Reprogramar cita</h3>
+    <form method="post" id="form-reprogramar" class="form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-grid">
+        <div class="campo campo-ancho"><label for="rep-fecha">Nueva fecha y hora <span class="obligatorio" aria-hidden="true">*</span></label>
+          <input type="datetime-local" id="rep-fecha" name="fecha_hora" required min="{{ hoy.isoformat() }}T00:00"></div>
+        <div class="campo campo-ancho"><label for="rep-motivo">Motivo</label><input type="text" id="rep-motivo" name="motivo" maxlength="500"></div>
+      </div>
+      <p class="texto-suave" id="rep-aviso" hidden>La cita está confirmada: al cambiar la fecha vuelve a «programada» hasta que el paciente confirme la nueva.</p>
+      <p class="texto-suave">El paciente verá el cambio en su portal. Queda registrado en la auditoría con la fecha anterior.</p>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="document.getElementById('modal-reprogramar').classList.remove('active')">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar nueva fecha</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script>
+function abrirReprogramar(id, fecha, motivo, confirmada) {
+  var f = document.getElementById('form-reprogramar');
+  f.action = '/citas/' + id + '/reprogramar';
+  f.fecha_hora.value = fecha; f.motivo.value = motivo;
+  document.getElementById('rep-aviso').hidden = !confirmada;
+  document.getElementById('modal-reprogramar').classList.add('active');
+  f.fecha_hora.focus();
+}
+</script>
+{% endblock %}

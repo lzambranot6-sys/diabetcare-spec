@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Orden {{ orden[1] }} — Laboratorio{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">Orden {{ orden[1] }}</h1>
+    <p class="page-subtitle">
+      {{ orden[6] }} {{ orden[7] }} · {{ orden[5] }} · Estado: {{ orden[3] }}
+    </p>
+  </div>
+  <a href="/laboratorio" class="btn-volver">← Laboratorio</a>
+</div>
+
+
+<div class="card" style="margin-bottom:20px;">
+  <p style="color:var(--color-text-dim);font-size:13px;">
+    <strong>Indicaciones:</strong> {{ orden[4] or '—' }}
+  </p>
+  <p style="color:var(--color-text-dim);font-size:13px;margin-top:8px;">
+    El laboratorio solo registra resultados. El diagnóstico lo realiza el médico en
+    <a href="/seguimiento-diabetes/{{ orden[8] }}">seguimiento clínico</a>.
+  </p>
+</div>
+
+{% if puede.clinico %}<form method="post" action="/laboratorio/orden/{{ orden[0] }}/resultados"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr><th>Examen</th><th>Código</th><th>Valor numérico</th><th>Actual</th></tr>
+      </thead>
+      <tbody>
+        {% for d in detalles %}
+        <tr>
+          <td>{{ d[2] }}</td>
+          <td>{{ d[1] }}</td>
+          <td>
+            <input type="number" step="0.01" name="valor_{{ d[0] }}"
+                   value="{{ d[3] if d[3] is not none else '' }}"
+                   placeholder="{% if d[1] == 'HBA1C' %}%{% else %}mg/dL{% endif %}"
+                   style="max-width:120px;">
+          </td>
+          <td>{% if d[4] %}Registrado{% else %}Pendiente{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <button type="submit" class="btn-primary" style="margin-top:16px;">Guardar resultados (sin diagnosticar)</button>
+</form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Revisar carga de facturas — DiabetCare{% endblock %}
+{% block content %}
+{% set clase = {'importar': 'estado-aten', 'crear_paciente': 'estado-prog', 'existe': 'estado-noas', 'repetida': 'estado-noas', 'error': 'estado-canc'} %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><a href="/seguros">Seguros y facturas</a> / Carga XML</p>
+    <h1 class="page-title">Revisa antes de importar</h1>
+    <p class="page-subtitle">Archivo «{{ nombre }}». Todavía no se ha guardado nada.</p>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de la carga">
+  <div class="kpi kpi-acento"><span class="kpi-valor">{{ plan.resumen.importar + plan.resumen.crear_paciente }}</span><span class="kpi-etiqueta">Se importarán</span><span class="kpi-pista">${{ '%.2f'|format(plan.resumen.importe) }} en total</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ plan.resumen.pacientes_nuevos }}</span><span class="kpi-etiqueta">Pacientes mínimos nuevos</span><span class="kpi-pista">Nombre, identificación e institución</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ plan.resumen.existe + plan.resumen.repetida }}</span><span class="kpi-etiqueta">Se omitirán</span><span class="kpi-pista">Ya registradas o repetidas</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ plan.resumen.error }}</span><span class="kpi-etiqueta">No se pueden importar</span><span class="kpi-pista">Ver motivo en cada fila</span></div>
+</section>
+
+{% if plan.resumen.pacientes_nuevos %}
+<div class="nota nota-aviso" style="margin-bottom:16px;"><i data-lucide="user-plus"></i><span>Se crearán <strong>{{ plan.resumen.pacientes_nuevos }}</strong> paciente(s) con solo nombre, identificación e institución, porque el comprador de la factura no existe en DiabetCare. Revísalos en la tabla (filas «paciente mínimo»). Si no quieres crearlos, descarta la carga y añade <code>codigoPaciente</code> a esas facturas.</span></div>
+{% endif %}
+
+<div class="panel">
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>#</th><th>Factura</th><th>Emisión</th><th>Total</th><th>Paciente</th><th>Institución</th><th>Resultado previsto</th></tr></thead>
+    <tbody>
+    {% for f in plan.filas %}
+      <tr>
+        <td data-label="#">{{ f.n }}</td>
+        <td class="nowrap" data-label="Factura"><strong>{{ f.numero or '—' }}</strong></td>
+        <td class="nowrap" data-label="Emisión">{{ f.fecha|fecha if f.fecha else '—' }}</td>
+        <td class="nowrap" data-label="Total">{{ ('$%.2f'|format(f.total)) if f.total is not none else '—' }}</td>
+        <td data-label="Paciente">{{ f.paciente or '—' }}{% if f.nuevo_paciente %}<br><small class="texto-suave">Nuevo: {{ f.nuevo_paciente }}</small>{% endif %}</td>
+        <td data-label="Institución">{{ f.institucion or '—' }}</td>
+        <td data-label="Resultado"><span class="estado {{ clase[f.accion] }}">{{ acciones[f.accion] }}</span>
+          {% if f.motivos %}<ul class="lista-compacta">{% for m in f.motivos %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+          {% if f.avisos %}<ul class="lista-compacta texto-suave">{% for m in f.avisos %}<li>{{ m }}</li>{% endfor %}</ul>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="form-acciones" style="margin-top:18px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap;">
+  <form method="post" action="{{ url_for('seguros_carga_descartar', token=token) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn-ghost">Descartar carga</button>
+  </form>
+  {% if plan.resumen.importar + plan.resumen.crear_paciente %}
+  <form method="post" action="{{ url_for('seguros_carga_confirmar', token=token) }}" onsubmit="return confirm('¿Importar {{ plan.resumen.importar + plan.resumen.crear_paciente }} factura(s){% if plan.resumen.pacientes_nuevos %} y crear {{ plan.resumen.pacientes_nuevos }} paciente(s) mínimo(s){% endif %}?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn-primary"><i data-lucide="check" class="dc-icon-sm"></i> Confirmar importación</button>
+  </form>
+  {% else %}
+  <p class="texto-suave">No hay nada que importar en este archivo.</p>
+  {% endif %}
+</div>
+{% endblock %}

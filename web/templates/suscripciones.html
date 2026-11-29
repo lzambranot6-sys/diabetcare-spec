@@ -1,0 +1,754 @@
+{% extends "base.html" %}
+{% block title %}Suscripciones — DiabetCare{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">Suscripciones</h1>
+    <p class="page-subtitle">
+      {% if es_admin %}
+      Cobros de licencia (order-to-cash): planes, facturas y conciliación de pagos
+      {% else %}
+      Tu licencia — paga con tarjeta (inmediato), transferencia o efectivo
+      {% endif %}
+    </p>
+  </div>
+  <div class="page-header-actions">
+    <a href="/" class="btn-volver">← Volver</a>
+  </div>
+</div>
+
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:15px; margin-bottom:22px;">
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.planes }}</div>
+    <div class="metric-label">Planes</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.suscripciones }}</div>
+    <div class="metric-label">Activas</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.pendientes }}</div>
+    <div class="metric-label">Por pagar</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.en_revision }}</div>
+    <div class="metric-label">En revisión</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">${{ '%.2f'|format(stats.monto_pendiente) }}</div>
+    <div class="metric-label">Saldo abierto</div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:22px; padding:14px 16px;">
+  <strong style="color:var(--color-primary);">Freemium + cobro</strong>
+  <ul style="margin:8px 0 0 18px; color:var(--color-text-muted); font-size:13px; line-height:1.55;">
+    <li><strong>Gratis (sin plan):</strong> Dashboard, Pacientes y Citas. Registro en <code>/registro</code> sin que admin te cree.</li>
+    <li><strong>Premium:</strong> Registros, Análisis, Informes (y Dimensiones según rol) al pagar individual o si tu clínica tiene licencia.</li>
+    <li><strong>Contratar:</strong> elige plan abajo → primera factura → paga con tarjeta / transferencia / efectivo.</li>
+  </ul>
+</div>
+
+{% if not es_admin %}
+  {% if clinica_cubre and not es_admin_clinica %}
+  <div class="flash flash-success" style="margin-bottom:22px;">
+    Estás cubierto por la licencia de tu sede:
+    <strong>{{ clinica_cubre.clinica }}</strong> · {{ clinica_cubre.plan }}.
+    No necesitas pagar el Plan Médico Individual (la clínica ya paga por todos).
+  </div>
+  {% elif mis_suscripciones %}
+  <section class="card" style="margin-bottom:22px;">
+    <h2 class="section-heading" style="margin-top:0;">
+      {% if es_admin_clinica %}Plan de mi clínica{% else %}Mi plan activo{% endif %}
+    </h2>
+    {% for s in mis_suscripciones %}
+    <div style="display:flex; flex-wrap:wrap; gap:16px; align-items:baseline; justify-content:space-between;">
+      <div>
+        <strong style="font-size:18px;">{{ s.plan }}</strong>
+        <span class="badge badge-activo" style="margin-left:8px;">{{ s.estado }}</span>
+        <p style="color:var(--color-text-dim); font-size:13px; margin:6px 0 0;">
+          Titular: {{ s.titular }} · desde {{ s.fecha_inicio }} ·
+          ${{ '%.2f'|format(s.precio) }}/mes
+        </p>
+      </div>
+    </div>
+    {% endfor %}
+  </section>
+  {% elif es_admin_clinica %}
+  <div class="flash flash-info" style="margin-bottom:22px;">
+    Eres el contacto de cobros de la clínica. Contrata un <strong>Plan Clínica</strong> abajo
+    (Básico o Pro). Eso cubre a todos los médicos de tu sede.
+  </div>
+  {% else %}
+  <div class="flash flash-info" style="margin-bottom:22px;">
+    No tienes cobertura todavía.
+    {% if puede_contratar_medico %}
+    Contrata el <strong>Plan Médico Individual</strong> (tu clínica aún no tiene licencia de sede).
+    {% elif not id_medico_user %}
+    Tu cuenta no está vinculada a un médico; pide a administración que la asocie.
+    {% else %}
+    Si perteneces a una clínica, pide a su administrador de sede que contrate el plan.
+    {% endif %}
+  </div>
+  {% endif %}
+{% endif %}
+
+<section class="card" style="margin-bottom:22px; padding:16px;">
+  <h2 class="section-heading" style="margin-top:0;">¿Qué plan me corresponde?</h2>
+  <div class="table-wrapper" style="margin:0;">
+    <table>
+      <thead>
+        <tr>
+          <th></th>
+          <th>Clínica Básico ($49)</th>
+          <th>Clínica Pro ($99)</th>
+          <th>Médico Individual ($19)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Quién paga</strong></td>
+          <td>Admin de la clínica</td>
+          <td>Admin de la clínica</td>
+          <td>El médico (solo)</td>
+        </tr>
+        <tr>
+          <td><strong>A quién cubre</strong></td>
+          <td>Toda la sede (médicos, staff)</td>
+          <td>Toda la sede</td>
+          <td>Solo ese médico</td>
+        </tr>
+        <tr>
+          <td><strong>Pacientes / citas</strong></td>
+          <td>✓</td>
+          <td>✓</td>
+          <td>✓ (los suyos)</td>
+        </tr>
+        <tr>
+          <td><strong>Informes simples</strong></td>
+          <td>✓</td>
+          <td>✓</td>
+          <td>✓</td>
+        </tr>
+        <tr>
+          <td><strong>Analítica / dimensiones</strong></td>
+          <td>—</td>
+          <td>✓</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td><strong>Informes compuestos</strong></td>
+          <td>—</td>
+          <td>✓</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td><strong>Soporte prioritario</strong></td>
+          <td>—</td>
+          <td>✓</td>
+          <td>—</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p style="font-size:13px; color:var(--color-text-dim); margin:12px 0 0;">
+    Estar “conectado” a una clínica en el sistema no implica pagar dos veces:
+    si la sede tiene plan, el médico ya está cubierto. El individual es para
+    consultorio propio o cuando la clínica aún no ha contratado.
+  </p>
+</section>
+
+{% if es_admin %}
+<section class="card" style="margin-bottom:24px;">
+  <h2 class="section-heading" style="margin-top:0;">Emitir factura</h2>
+  <p class="page-subtitle" style="margin-bottom:14px;">
+    Genera la cuota del mes con el precio actual del plan.
+  </p>
+  <form method="post" action="/suscripciones/emitir" class="filter-form" style="align-items:flex-end;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Suscripción</label>
+      <select name="id_suscripcion" required>
+        {% for s in suscripciones %}
+        <option value="{{ s.id }}">
+          {{ s.titular }} — {{ s.plan }} (${{ '%.2f'|format(s.precio) }}/mes)
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-primary btn-small">Emitir cuota del mes</button>
+  </form>
+</section>
+{% endif %}
+
+<section style="margin-bottom:28px;">
+  <h2 class="section-heading">Planes{% if es_admin %} <span style="font-size:13px;font-weight:400;color:var(--color-text-dim);">(crear / editar / eliminar)</span>{% endif %}</h2>
+
+  {% if es_admin %}
+  <div class="card" style="margin-bottom:16px;">
+    <h3 class="dc-heading-icon" style="color:var(--color-primary);margin:0 0 12px;font-size:16px;"><i data-lucide="plus" class="dc-icon-inline"></i> Agregar nuevo plan</h3>
+    <form method="post" action="/suscripciones/planes/crear"
+          style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;align-items:end;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" style="margin:0;">
+        <label>Código</label>
+        <input type="text" name="codigo" required maxlength="40" placeholder="ej: clinica_plus"
+               pattern="[a-zA-Z0-9_-]{2,40}">
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label>Nombre</label>
+        <input type="text" name="nombre" required maxlength="120" placeholder="Plan Clínica Plus">
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label>Precio mensual (USD)</label>
+        <input type="number" name="precio_mensual" step="0.01" min="0.01" required value="29.00">
+      </div>
+      <div class="form-group" style="margin:0;">
+        <label>Destinatario</label>
+        <select name="destinatario" required>
+          <option value="clinica">Clínica</option>
+          <option value="medico">Médico</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0;grid-column:1 / -1;">
+        <label>Descripción</label>
+        <textarea name="descripcion" rows="2" placeholder="Qué incluye este plan…"></textarea>
+      </div>
+      <div>
+        <button type="submit" class="btn-primary">Crear plan</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px;">
+    {% for p in planes %}
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; gap:8px; align-items:baseline;">
+        <strong>{{ p.nombre }}</strong>
+        <span class="badge badge-rol">{{ p.destinatario }}</span>
+      </div>
+      <p style="color:var(--color-text-dim); font-size:13px; margin:10px 0;">{{ p.descripcion }}</p>
+      <div style="font-size:22px; font-weight:700; color:var(--color-primary); margin-bottom:10px;">
+        ${{ '%.2f'|format(p.precio) }}<span style="font-size:13px; color:var(--color-text-dim);"> / mes</span>
+      </div>
+
+      {% if not es_admin %}
+        {% if mi_plan_id == p.id or (clinica_cubre and p.codigo == clinica_cubre.codigo and es_admin_clinica) %}
+        <span class="badge badge-activo">Plan activo</span>
+        {% elif p.destinatario == 'medico' and puede_contratar_medico %}
+        <button type="button" class="btn-primary btn-small btn-suscribirme" style="width:100%;"
+                data-plan-id="{{ p.id }}"
+                data-plan-nombre="{{ p.nombre }}"
+                data-plan-precio="{{ '%.2f'|format(p.precio) }}">
+          Suscribirme
+        </button>
+        {% elif p.destinatario == 'clinica' and puede_contratar_clinica %}
+        <button type="button" class="btn-primary btn-small btn-suscribirme" style="width:100%;"
+                data-plan-id="{{ p.id }}"
+                data-plan-nombre="{{ p.nombre }}"
+                data-plan-precio="{{ '%.2f'|format(p.precio) }}">
+          Contratar para mi clínica
+        </button>
+        {% elif p.destinatario == 'medico' and clinica_cubre %}
+        <span style="font-size:12px; color:var(--color-text-dim);">Cubierto por plan de clínica</span>
+        {% elif p.destinatario == 'medico' and mi_plan_id %}
+        <span style="font-size:12px; color:var(--color-text-dim);">Ya tienes otro plan activo</span>
+        {% elif p.destinatario == 'clinica' and es_admin_clinica and clinica_cubre %}
+        <span style="font-size:12px; color:var(--color-text-dim);">Tu sede ya tiene licencia</span>
+        {% elif p.destinatario == 'clinica' %}
+        <span style="font-size:12px; color:var(--color-text-dim);">Lo contrata el admin de la clínica</span>
+        {% elif p.destinatario == 'medico' and not id_medico_user %}
+        <span style="font-size:12px; color:var(--color-text-dim);">Cuenta sin médico vinculado</span>
+        {% endif %}
+      {% endif %}
+
+      {% if es_admin %}
+      <form method="post" action="/suscripciones/planes/{{ p.id }}/editar" style="border-top:1px solid var(--color-border); padding-top:12px;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="form-group" style="margin:0 0 8px;">
+          <label>Nombre</label>
+          <input type="text" name="nombre" value="{{ p.nombre }}" required>
+        </div>
+        <div class="form-group" style="margin:0 0 8px;">
+          <label>Precio mensual (USD)</label>
+          <input type="number" name="precio_mensual" step="0.01" min="0.01" value="{{ '%.2f'|format(p.precio) }}" required>
+        </div>
+        <div class="form-group" style="margin:0 0 10px;">
+          <label>Descripción</label>
+          <textarea name="descripcion" rows="2">{{ p.descripcion }}</textarea>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="submit" class="btn-action btn-action-ok">Guardar plan</button>
+          <button type="button" class="btn-action btn-action-danger btn-app-confirm"
+                  data-title="Eliminar plan"
+                  data-message="¿Eliminar «{{ p.nombre }}» del catálogo? Dejará de ofrecerse a nuevos clientes. Las suscripciones ya activas se mantienen."
+                  data-action="/suscripciones/planes/{{ p.id }}/eliminar"
+                  data-confirm-label="Sí, eliminar"
+                  data-danger="1">
+            Eliminar
+          </button>
+        </div>
+      </form>
+
+      <form method="post" action="/suscripciones/contratar/{{ p.id }}"
+            style="border-top:1px solid var(--color-border); padding-top:12px; margin-top:12px;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="modo_admin" value="1">
+        <div style="font-size:12px; color:var(--color-text-dim); margin-bottom:8px;">Asignar este plan a…</div>
+        {% if p.destinatario == 'clinica' %}
+        <input type="hidden" name="tipo_titular" value="clinica">
+        <select name="id_clinica" required>
+          <option value="">Clínica…</option>
+          {% for c in clinicas_opts %}
+          <option value="{{ c[0] }}">{{ c[1] }}</option>
+          {% endfor %}
+        </select>
+        {% else %}
+        <input type="hidden" name="tipo_titular" value="medico">
+        <select name="id_medico" required>
+          <option value="">Médico…</option>
+          {% for m in medicos_opts %}
+          <option value="{{ m[0] }}">{{ m[1] }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+        <button type="submit" class="btn-primary btn-small" style="width:100%;margin-top:8px;">Asignar y emitir factura</button>
+      </form>
+      {% endif %}
+    </div>
+    {% else %}
+    <p style="color:var(--color-text-dim);">No hay planes. Ejecuta <code>python init_suscripciones.py</code>.</p>
+    {% endfor %}
+  </div>
+</section>
+
+{% if es_admin and config_cobro %}
+<section class="card" style="margin-bottom:28px;">
+  <h2 class="section-heading" style="margin-top:0;">Datos bancarios (transferencias)</h2>
+  <p class="page-subtitle" style="margin-bottom:12px;">
+    Lo que ve el cliente al pagar por transferencia. En producción esto sería tu cuenta real o una virtual (Stripe).
+  </p>
+  <form method="post" action="/suscripciones/config-cobro"
+        style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:12px; align-items:end;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group" style="margin:0;">
+      <label>Banco</label>
+      <input type="text" name="banco" value="{{ config_cobro.banco }}" required
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label>Tipo cuenta</label>
+      <input type="text" name="tipo_cuenta" value="{{ config_cobro.tipo_cuenta }}"
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label>Nº cuenta</label>
+      <input type="text" name="numero_cuenta" value="{{ config_cobro.numero_cuenta }}" required
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label>Titular</label>
+      <input type="text" name="titular" value="{{ config_cobro.titular }}" required
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label>RUC</label>
+      <input type="text" name="ruc" value="{{ config_cobro.ruc }}"
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0;">
+      <label>Email cobros</label>
+      <input type="email" name="email_cobros" value="{{ config_cobro.email_cobros }}"
+             style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">
+    </div>
+    <div class="form-group" style="margin:0; grid-column:1 / -1;">
+      <label>Instrucciones</label>
+      <textarea name="instrucciones" rows="2"
+                style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);">{{ config_cobro.instrucciones }}</textarea>
+    </div>
+    <button type="submit" class="btn-primary btn-small">Guardar datos bancarios</button>
+  </form>
+</section>
+{% endif %}
+
+{% if es_admin %}
+<section style="margin-bottom:28px;">
+  <h2 class="section-heading">Suscripciones activas</h2>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Titular</th>
+          <th>Tipo</th>
+          <th>Plan</th>
+          <th>Precio</th>
+          <th>Estado</th>
+          <th>Inicio</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in suscripciones %}
+        <tr>
+          <td><strong>{{ s.titular }}</strong></td>
+          <td>{{ s.tipo }}</td>
+          <td>{{ s.plan }}</td>
+          <td>${{ '%.2f'|format(s.precio) }}</td>
+          <td><span class="badge badge-activo">{{ s.estado }}</span></td>
+          <td>{{ s.fecha_inicio }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="color:var(--color-text-dim);">Sin suscripciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+<section>
+  <h2 class="section-heading">{% if es_admin %}Facturas y conciliación{% else %}Mis facturas{% endif %}</h2>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>Número</th>
+          <th>Titular</th>
+          <th>Periodo</th>
+          <th>Monto</th>
+          <th>Vence</th>
+          <th>Estado</th>
+          <th>Método / ref.</th>
+          <th>Acción</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in facturas %}
+        <tr>
+          <td><strong>{{ f.numero }}</strong></td>
+          <td>{{ f.titular }}</td>
+          <td>{{ f.periodo_inicio }} → {{ f.periodo_fin }}</td>
+          <td>${{ '%.2f'|format(f.monto) }}</td>
+          <td>{{ f.fecha_vencimiento }}</td>
+          <td>
+            {% if f.estado == 'PAGADA' %}
+            <span class="badge badge-activo">PAGADA</span>
+            {% elif f.estado == 'ESPERA_TRANSFERENCIA' %}
+            <span class="badge badge-rol">ESPERA TRANSFERENCIA</span>
+            {% elif f.estado == 'ESPERA_EFECTIVO' %}
+            <span class="badge badge-rol">ESPERA EFECTIVO</span>
+            {% elif f.estado == 'RECHAZADA' %}
+            <span class="badge badge-inactivo">RECHAZADA</span>
+            {% else %}
+            <span class="badge badge-rol">{{ f.estado }}</span>
+            {% endif %}
+          </td>
+          <td style="font-size:12px; color:var(--color-text-dim);">
+            {{ f.metodo_pago or '—' }}
+            {% if f.referencia_pago %}<br><code>{{ f.referencia_pago }}</code>{% endif %}
+            {% if f.fecha_pago %}<br>{{ f.fecha_pago }}{% endif %}
+          </td>
+          <td>
+            {% if f.puede_pagar %}
+            <button type="button" class="btn-primary btn-small btn-abrir-pagar"
+                    data-id="{{ f.id }}"
+                    data-numero="{{ f.numero }}"
+                    data-monto="{{ '%.2f'|format(f.monto) }}">
+              Pagar / elegir método
+            </button>
+
+            {% elif f.estado == 'ESPERA_TRANSFERENCIA' %}
+            <div style="display:flex; flex-direction:column; gap:6px; min-width:180px;">
+              <span style="font-size:12px; color:var(--color-text-dim);">
+                Esperando depósito / conciliación
+                {% if f.fecha_declaracion %}<br>Declarado: {{ f.fecha_declaracion }}{% endif %}
+              </span>
+              {% if es_admin %}
+              <button type="button" class="btn-action btn-action-ok btn-app-confirm"
+                      data-title="Simular llegada bancaria"
+                      data-message="Se simulará el aviso del banco: depósito recibido y conciliado para {{ f.numero }} (${{ '%.2f'|format(f.monto) }}). La factura pasará a PAGADA."
+                      data-action="/suscripciones/simular-transferencia/{{ f.id }}"
+                      data-confirm-label="Simular aviso bancario">Simular llegada bancaria</button>
+              <button type="button" class="btn-action btn-app-confirm"
+                      data-title="Confirmar transferencia"
+                      data-message="¿Confirmas manualmente que el depósito de {{ f.numero }} ya está en la cuenta?"
+                      data-action="/suscripciones/confirmar/{{ f.id }}"
+                      data-fields='{"accion":"confirmar"}'
+                      data-confirm-label="Sí, confirmar pago">Confirmar manualmente</button>
+              <button type="button" class="btn-action btn-action-danger btn-app-confirm"
+                      data-title="Rechazar pago"
+                      data-message="Se rechazará la transferencia de {{ f.numero }}. El cliente podrá intentar pagar de nuevo."
+                      data-action="/suscripciones/confirmar/{{ f.id }}"
+                      data-fields='{"accion":"rechazar"}'
+                      data-confirm-label="Rechazar"
+                      data-danger="1">Rechazar</button>
+              {% else %}
+              <span style="font-size:12px;">En revisión por administración</span>
+              {% endif %}
+            </div>
+
+            {% elif f.estado == 'ESPERA_EFECTIVO' %}
+            <div style="display:flex; flex-direction:column; gap:6px; min-width:180px;">
+              <span style="font-size:12px; color:var(--color-text-dim);">
+                Pendiente de caja
+                {% if f.fecha_declaracion %}<br>Solicitado: {{ f.fecha_declaracion }}{% endif %}
+              </span>
+              {% if es_admin %}
+              <button type="button" class="btn-action btn-action-ok btn-app-confirm"
+                      data-title="Confirmar efectivo"
+                      data-message="¿Confirmas que recibiste en caja el efectivo de la factura {{ f.numero }} (${{ '%.2f'|format(f.monto) }})?"
+                      data-action="/suscripciones/confirmar/{{ f.id }}"
+                      data-fields='{"accion":"confirmar"}'
+                      data-confirm-label="Sí, efectivo recibido">Confirmar efectivo recibido</button>
+              <button type="button" class="btn-action btn-action-danger btn-app-confirm"
+                      data-title="Rechazar solicitud"
+                      data-message="¿Rechazar la solicitud de pago en efectivo de {{ f.numero }}?"
+                      data-action="/suscripciones/confirmar/{{ f.id }}"
+                      data-fields='{"accion":"rechazar"}'
+                      data-confirm-label="Rechazar"
+                      data-danger="1">Rechazar</button>
+              {% else %}
+              <span style="font-size:12px;">Entrega el dinero en caja; admin confirmará el pago</span>
+              {% endif %}
+            </div>
+
+            {% elif f.estado == 'PAGADA' %}
+            <span style="color:var(--color-text-dim); font-size:12px;">Liquidada</span>
+            {% else %}
+            <span style="color:var(--color-text-dim);">—</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" style="color:var(--color-text-dim);">No hay facturas{% if not es_admin %} a tu nombre{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{# —— Modales de la app (sin alert/confirm del navegador) —— #}
+<div class="modal-overlay" id="modal-contratar" onclick="if(event.target===this)cerrarModal('modal-contratar')">
+  <div class="modal-box" style="text-align:left; max-width:460px;">
+    <h3 style="margin-bottom:8px;">Contratar plan</h3>
+    <p id="modal-contratar-detalle" style="margin-bottom:18px;"></p>
+    <form method="post" id="form-contratar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-contratar')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Confirmar suscripción</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-pagar" role="dialog" aria-modal="true" aria-labelledby="t-pagar" onclick="if(event.target===this)cerrarModal('modal-pagar')">
+  <div class="modal-box" style="text-align:left; max-width:520px;">
+    <h3 id="t-pagar" style="margin-bottom:6px;">Pagar factura</h3>
+    <p id="modal-pagar-resumen" style="margin-bottom:14px;"></p>
+
+    <form method="post" id="form-pagar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" role="radiogroup" aria-labelledby="t-metodo" style="margin-bottom:12px;">
+        <p id="t-metodo" style="display:block; margin:0 0 8px; color:var(--color-text); font-weight:600; font-size:13px;">Método de pago</p>
+        <label class="pago-opcion">
+          <input type="radio" name="metodo_pago" value="Tarjeta" checked onchange="togglePagoDetalle()">
+          <span><strong>Tarjeta</strong> — cobro simulado al instante (pasa a PAGADA)</span><span class="pago-elegida" aria-hidden="true">✓ Elegida</span>
+        </label>
+        <label class="pago-opcion">
+          <input type="radio" name="metodo_pago" value="Transferencia" onchange="togglePagoDetalle()">
+          <span><strong>Transferencia</strong> — declaras el depósito; queda en revisión</span><span class="pago-elegida" aria-hidden="true">✓ Elegida</span>
+        </label>
+        <label class="pago-opcion">
+          <input type="radio" name="metodo_pago" value="Efectivo" onchange="togglePagoDetalle()">
+          <span><strong>Efectivo</strong> — solicitas; solo admin confirma al recibir</span><span class="pago-elegida" aria-hidden="true">✓ Elegida</span>
+        </label>
+        {% if es_admin %}
+        <label class="pago-opcion" id="opcion-efectivo-caja" style="display:none;">
+          <input type="checkbox" name="confirmar_inmediato" value="1" id="chk-efectivo-caja">
+          <span>Admin: ya recibí el efectivo en caja (liquidar ahora)</span>
+        </label>
+        {% endif %}
+      </div>
+
+      <div id="bloque-transferencia" class="card" style="display:none; padding:12px; margin-bottom:14px; background:var(--color-surface);">
+        <div style="font-size:12px; color:var(--color-text-dim); margin-bottom:6px;">Datos para transferir</div>
+        <div style="font-size:13px; line-height:1.5;">
+          <div><strong>{{ config_cobro.banco }}</strong> · {{ config_cobro.tipo_cuenta }}</div>
+          <div>Cuenta: <code>{{ config_cobro.numero_cuenta }}</code></div>
+          <div>{{ config_cobro.titular }}{% if config_cobro.ruc %} · RUC {{ config_cobro.ruc }}{% endif %}</div>
+          <div>Referencia: <strong id="pago-ref"></strong></div>
+          <div>Monto: <strong id="pago-monto"></strong></div>
+        </div>
+        {% if config_cobro.instrucciones %}
+        <p style="font-size:12px; color:var(--color-text-dim); margin:8px 0 0;">{{ config_cobro.instrucciones }}</p>
+        {% endif %}
+      </div>
+
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-pagar')">Cancelar</button>
+        <button type="submit" class="btn-confirm" id="btn-pagar-submit">Continuar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-confirm" onclick="if(event.target===this)cerrarModal('modal-confirm')">
+  <div class="modal-box" style="text-align:left; max-width:460px;">
+    <h3 id="modal-confirm-title" style="margin-bottom:8px;">Confirmar</h3>
+    <p id="modal-confirm-message" style="margin-bottom:18px;"></p>
+    <form method="post" id="form-confirm"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="form-confirm-fields"></div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-confirm')">Cancelar</button>
+        <button type="submit" class="btn-confirm" id="modal-confirm-btn">Confirmar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+.pago-opcion {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  margin-bottom: 8px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  font-size: 13.5px;
+  line-height: 1.45;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.pago-opcion strong { color: var(--color-text); }
+.pago-opcion input { margin-top: 3px; width: auto; accent-color: var(--color-primary); flex: 0 0 auto; }
+/* Opción elegida: borde y fondo de acento + marca, legible en ambos temas */
+.pago-opcion:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-muted); box-shadow: inset 3px 0 0 var(--color-primary); }
+.pago-opcion:has(input:focus-visible) { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .pago-opcion:hover { border-color: var(--color-primary-border); } }
+.pago-opcion .pago-elegida { display: none; margin-left: auto; font-size: 12px; font-weight: 700; color: var(--color-primary); white-space: nowrap; }
+.pago-opcion:has(input:checked) .pago-elegida { display: inline; }
+#bloque-transferencia { background: var(--color-surface-3) !important; border: 1px solid var(--color-border); color: var(--color-text); }
+</style>
+
+<script>
+(function () {
+  function abrirModal(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.add('active');
+  }
+  function cerrarModal(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  }
+  window.abrirModal = abrirModal;
+  window.cerrarModal = cerrarModal;
+
+  function abrirModalContratarFromBtn(btn) {
+    var idPlan = btn.getAttribute('data-plan-id');
+    var nombre = btn.getAttribute('data-plan-nombre') || '';
+    var precio = btn.getAttribute('data-plan-precio') || '0';
+    document.getElementById('modal-contratar-detalle').innerHTML =
+      'Vas a contratar <strong>' + nombre + '</strong> por ' +
+      '<strong>$' + Number(precio).toFixed(2) + '/mes</strong>.<br><br>' +
+      'Se generará tu primera factura en estado <strong>PENDIENTE</strong> ' +
+      'para que la pagues con tarjeta, transferencia o efectivo.';
+    document.getElementById('form-contratar').action = '/suscripciones/contratar/' + idPlan;
+    abrirModal('modal-contratar');
+  }
+
+  function abrirModalPagarFromBtn(btn) {
+    var id = btn.getAttribute('data-id');
+    var numero = btn.getAttribute('data-numero') || '';
+    var monto = btn.getAttribute('data-monto') || '0';
+    document.getElementById('modal-pagar-resumen').innerHTML =
+      'Factura <strong>' + numero + '</strong> · Monto <strong>$' +
+      Number(monto).toFixed(2) + '</strong>';
+    document.getElementById('form-pagar').action = '/suscripciones/pagar/' + id;
+    document.getElementById('pago-ref').textContent = numero;
+    document.getElementById('pago-monto').textContent = '$' + Number(monto).toFixed(2);
+    var tarjeta = document.querySelector('#form-pagar input[value="Tarjeta"]');
+    if (tarjeta) tarjeta.checked = true;
+    var chk = document.getElementById('chk-efectivo-caja');
+    if (chk) chk.checked = false;
+    togglePagoDetalle();
+    abrirModal('modal-pagar');
+  }
+
+  function togglePagoDetalle() {
+    var checked = document.querySelector('#form-pagar input[name="metodo_pago"]:checked');
+    var metodo = checked ? checked.value : '';
+    var bloque = document.getElementById('bloque-transferencia');
+    var caja = document.getElementById('opcion-efectivo-caja');
+    var btn = document.getElementById('btn-pagar-submit');
+    if (bloque) bloque.style.display = metodo === 'Transferencia' ? 'block' : 'none';
+    if (caja) caja.style.display = metodo === 'Efectivo' ? 'flex' : 'none';
+    if (btn) {
+      if (metodo === 'Tarjeta') btn.textContent = 'Pagar con tarjeta';
+      else if (metodo === 'Transferencia') btn.textContent = 'Declarar transferencia';
+      else btn.textContent = 'Solicitar pago en efectivo';
+    }
+  }
+  window.togglePagoDetalle = togglePagoDetalle;
+
+  function abrirModalConfirmFromBtn(btn) {
+    document.getElementById('modal-confirm-title').textContent =
+      btn.getAttribute('data-title') || 'Confirmar';
+    document.getElementById('modal-confirm-message').textContent =
+      btn.getAttribute('data-message') || '';
+    var form = document.getElementById('form-confirm');
+    form.action = btn.getAttribute('data-action') || '#';
+    var holder = document.getElementById('form-confirm-fields');
+    holder.innerHTML = '';
+    var fieldsRaw = btn.getAttribute('data-fields');
+    if (fieldsRaw) {
+      try {
+        var fields = JSON.parse(fieldsRaw);
+        Object.keys(fields).forEach(function (k) {
+          var inp = document.createElement('input');
+          inp.type = 'hidden';
+          inp.name = k;
+          inp.value = fields[k];
+          holder.appendChild(inp);
+        });
+      } catch (e) {}
+    }
+    var confirmBtn = document.getElementById('modal-confirm-btn');
+    confirmBtn.textContent = btn.getAttribute('data-confirm-label') || 'Confirmar';
+    if (btn.getAttribute('data-danger') === '1') {
+      confirmBtn.style.background = '#c0392b';
+      confirmBtn.style.color = '#fff';
+    } else {
+      confirmBtn.style.background = '';
+      confirmBtn.style.color = '';
+    }
+    abrirModal('modal-confirm');
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest('.btn-suscribirme');
+    if (t) {
+      e.preventDefault();
+      abrirModalContratarFromBtn(t);
+      return;
+    }
+    t = e.target.closest('.btn-abrir-pagar');
+    if (t) {
+      e.preventDefault();
+      abrirModalPagarFromBtn(t);
+      return;
+    }
+    t = e.target.closest('.btn-app-confirm');
+    if (t) {
+      e.preventDefault();
+      abrirModalConfirmFromBtn(t);
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      ['modal-contratar', 'modal-pagar', 'modal-confirm'].forEach(cerrarModal);
+    }
+  });
+})();
+</script>
+
+{% endblock %}

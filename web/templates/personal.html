@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+{% import "_gestion_macros.html" as g with context %}
+{% block title %}Personal — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="id-card" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Personal</h1>
+    <p class="page-subtitle">{% if ambito_fijo %}Departamentos, enfermería, empleados y horarios de tu institución.{% else %}Departamentos, enfermería, empleados y horarios de cada institución.{% endif %} Los cambios quedan en la auditoría.</p>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de personal">
+  <a class="kpi kpi-enlace" href="#departamento"><span class="kpi-valor">{{ stats.departamentos }}</span><span class="kpi-etiqueta">Departamentos</span></a>
+  <a class="kpi kpi-enlace" href="#enfermera"><span class="kpi-valor">{{ stats.enfermeras }}</span><span class="kpi-etiqueta">Enfermería en servicio</span></a>
+  <a class="kpi kpi-enlace" href="#empleado"><span class="kpi-valor">{{ stats.empleados }}</span><span class="kpi-etiqueta">Empleados en servicio</span></a>
+  <a class="kpi kpi-enlace" href="#horario"><span class="kpi-valor">{{ stats.horarios }}</span><span class="kpi-etiqueta">Turnos asignados</span></a>
+</section>
+
+<details class="nota">
+  <summary><i data-lucide="info" class="dc-icon-sm"></i><span><strong>Cómo se relacionan.</strong> Cada persona pertenece a una institución y, si se indica, a uno de sus departamentos. <u>Ver más</u></span></summary>
+  <p>Un horario asigna a una persona un turno semanal en una institución. Antes de guardar se comprueba que no se cruce con otro turno de la misma persona, aunque sea en otra institución o en un turno nocturno que termina al día siguiente. Un médico solo puede tener horario donde tiene afiliación aprobada. Para dar de baja a alguien, edítalo y desmarca «En servicio»: así se conserva su historial.</p>
+</details>
+
+<div class="buscador-local">
+  <label for="filtro-personal" class="sr-only">Buscar en esta página</label>
+  <i data-lucide="search" class="dc-icon-sm"></i>
+  <input type="search" id="filtro-personal" placeholder="Buscar por nombre, código, institución o día…" data-filtra=".panel-gestion tbody tr">
+</div>
+
+{# ─── Departamentos ─── #}
+<details class="panel panel-gestion" id="departamento" open>
+  <summary class="panel-head"><h2><i data-lucide="building" class="dc-icon-sm"></i> Departamentos <span class="contador">{{ departamentos|length }}</span></h2>{{ g.boton_agregar('departamento', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Código</th><th>Nombre</th><th>Institución</th><th>Personas</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for d in departamentos %}
+      <tr>
+        <td data-label="Código"><strong>{{ d.codigo }}</strong></td>
+        <td data-label="Nombre">{{ d.nombre }}</td>
+        <td data-label="Institución">{{ d.ver[0] or '—' }}</td>
+        <td data-label="Personas">{{ d.ver[1] }}</td>
+        <td class="acciones">{{ g.boton_editar('departamento', d.registro, d.nombre) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="vacio"><i data-lucide="building"></i><strong>Aún no hay departamentos</strong><span>Usa «Agregar» para crear el primero.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+{# ─── Enfermería ─── #}
+<details class="panel panel-gestion" id="enfermera" open>
+  <summary class="panel-head"><h2><i data-lucide="heart-pulse" class="dc-icon-sm"></i> Enfermería <span class="contador">{{ enfermeras|length }}</span></h2>{{ g.boton_agregar('enfermera', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Nombre</th><th>Licencia</th><th>Institución</th><th>Departamento</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for e in enfermeras %}
+      <tr{% if not e.activo %} class="fila-inactiva"{% endif %}>
+        <td data-label="Nombre"><strong>{{ e.apellidos }}, {{ e.nombres }}</strong></td>
+        <td data-label="Licencia">{{ e.licencia or '—' }}</td>
+        <td data-label="Institución">{{ e.ver[0] or '—' }}</td>
+        <td data-label="Departamento">{{ e.ver[1] or 'Sin asignar' }}</td>
+        <td data-label="Estado"><span class="estado {{ 'estado-aten' if e.activo else 'estado-canc' }}">{{ 'En servicio' if e.activo else 'De baja' }}</span></td>
+        <td class="acciones">{{ g.boton_editar('enfermera', e.registro, e.nombres ~ ' ' ~ e.apellidos) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6"><div class="vacio"><i data-lucide="heart-pulse"></i><strong>Aún no hay personal de enfermería</strong><span>Usa «Agregar» para registrar a la primera persona.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+{# ─── Empleados ─── #}
+<details class="panel panel-gestion" id="empleado" open>
+  <summary class="panel-head"><h2><i data-lucide="briefcase" class="dc-icon-sm"></i> Empleados <span class="contador">{{ empleados|length }}</span></h2>{{ g.boton_agregar('empleado', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Nombre</th><th>Cargo</th><th>Institución</th><th>Departamento</th><th>Ingreso</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for e in empleados %}
+      <tr{% if not e.activo %} class="fila-inactiva"{% endif %}>
+        <td data-label="Nombre"><strong>{{ e.apellidos }}, {{ e.nombres }}</strong></td>
+        <td data-label="Cargo">{{ e.ver[0] or '—' }}</td>
+        <td data-label="Institución">{{ e.ver[1] or '—' }}</td>
+        <td data-label="Departamento">{{ e.ver[2] or 'Sin asignar' }}</td>
+        <td class="nowrap" data-label="Ingreso">{{ e.fecha_ingreso|fecha }}</td>
+        <td data-label="Estado"><span class="estado {{ 'estado-aten' if e.activo else 'estado-canc' }}">{{ 'En servicio' if e.activo else 'De baja' }}</span></td>
+        <td class="acciones">{{ g.boton_editar('empleado', e.registro, e.nombres ~ ' ' ~ e.apellidos) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7"><div class="vacio"><i data-lucide="briefcase"></i><strong>Aún no hay empleados registrados</strong><span>Personal administrativo, técnico o de apoyo. Usa «Agregar» para registrar el primero.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+{# ─── Horarios ─── #}
+<details class="panel panel-gestion" id="horario" open>
+  <summary class="panel-head"><h2><i data-lucide="calendar-clock" class="dc-icon-sm"></i> Horarios semanales <span class="contador">{{ horarios|length }}</span></h2>{{ g.boton_agregar('horario', 'Asignar turno') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Día</th><th>Turno</th><th>Persona</th><th>Institución</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for h in horarios %}
+      <tr>
+        <td data-label="Día"><strong>{{ h.dia_nombre }}</strong></td>
+        <td class="nowrap" data-label="Turno">{{ h.turno }} <small class="texto-suave">{{ h.horas }}{% if h.cruza %} (termina al día siguiente){% endif %}</small></td>
+        <td data-label="Persona">{{ h.persona }} <small class="texto-suave">· {{ h.tipo }}</small></td>
+        <td data-label="Institución">{{ h.clinica or '—' }}</td>
+        <td class="acciones"><div class="acciones-fila">
+          {{ g.boton_editar('horario', h.registro, h.persona ~ ' ' ~ h.dia_nombre) }}
+          <form method="post" action="{{ url_for('gestion_horario_quitar', id_horario=h.id) }}" onsubmit="return confirm('¿Retirar este turno de {{ h.persona }} ({{ h.dia_nombre }}, {{ h.turno }})? Quedará registrado en la auditoría.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger" aria-label="Retirar turno de {{ h.persona }}"><i data-lucide="x" class="dc-icon-sm"></i> Retirar</button>
+          </form>
+        </div></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="vacio"><i data-lucide="calendar-clock"></i><strong>Aún no hay turnos asignados</strong><span>Usa «Asignar turno».</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+{# ─── Modales ─── #}
+{% for clave in ('departamento', 'enfermera', 'empleado') %}{{ g.modal(entidades[clave], opciones, '/personal', ambito_fijo) }}{% endfor %}
+
+<div class="modal-overlay" id="modal-horario" role="dialog" aria-modal="true" aria-labelledby="titulo-horario">
+  <div class="modal-box">
+    <h3 id="titulo-horario" data-titulo-crear="Asignar turno" data-titulo-editar="Editar turno">Asignar turno</h3>
+    <form method="post" class="form-gestion" data-entidad="horario" data-verificar="{{ url_for('gestion_horario_verificar') }}"
+          data-accion-crear="{{ url_for('gestion_horario_crear') }}" data-accion-editar="/personal/horario/__ID__/editar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value=""><input type="hidden" name="id_horario" value="">
+      <div class="form-grid">
+        <div class="campo campo-ancho">
+          <label for="horario-persona">Persona <span class="obligatorio" aria-hidden="true">*</span></label>
+          <select id="horario-persona" name="persona" required>
+            <option value="">Elige…</option>
+            {% for p in opciones.personas %}<option value="{{ p[0] }}" data-clinicas="{{ p[2]|join(',') }}">{{ p[1] }}</option>{% endfor %}
+          </select>
+          <small class="texto-suave">Solo aparecen las instituciones donde esa persona trabaja.</small>
+        </div>
+        {% if ambito_fijo %}
+        <input type="hidden" name="id_clinica" value="{{ opciones.instituciones[0][0] if opciones.instituciones else '' }}">
+        {% else %}
+        <div class="campo campo-ancho">
+          <label for="horario-clinica">Institución <span class="obligatorio" aria-hidden="true">*</span></label>
+          <select id="horario-clinica" name="id_clinica" required>
+            <option value="">Elige…</option>
+            {% for o in opciones.instituciones %}<option value="{{ o[0] }}">{{ o[1] }}</option>{% endfor %}
+          </select>
+        </div>
+        {% endif %}
+        <div class="campo">
+          <label for="horario-dia">Día <span class="obligatorio" aria-hidden="true">*</span></label>
+          <select id="horario-dia" name="dia_semana" required>
+            <option value="">Elige…</option>
+            {% for n, d in opciones.dias %}<option value="{{ n }}">{{ d }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="campo">
+          <label for="horario-turno">Turno <span class="obligatorio" aria-hidden="true">*</span></label>
+          <select id="horario-turno" name="id_turno" required>
+            <option value="">Elige…</option>
+            {% for t in opciones.turnos %}<option value="{{ t[0] }}">{{ t[1] }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="cerrarModal('modal-horario')">Cancelar</button>
+        <button type="submit" class="btn-primary">Comprobar y guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if form_previo %}<script type="application/json" id="form-previo">{{ form_previo|tojson }}</script>{% endif %}
+<script src="{{ url_for('static', filename='gestion.js') }}"></script>
+{% endblock %}

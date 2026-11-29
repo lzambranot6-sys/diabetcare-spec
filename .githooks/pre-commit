@@ -1,0 +1,18 @@
+#!/bin/sh
+# DiabetCare — bloquea commits que contengan secretos o datos sensibles.
+# El repositorio es PÚBLICO: todo lo que se suba es visible.
+#
+# Activación (una vez por clon):  git config core.hooksPath .githooks
+# Saltarlo (solo si estás seguro): git commit --no-verify
+# Intérprete: .venv del proyecto, o el indicado en DIABETCARE_PYTHON.
+
+RAIZ=$(git rev-parse --show-toplevel) || exit 1
+for PY in "$DIABETCARE_PYTHON" "$RAIZ/.venv/Scripts/python.exe" "$RAIZ/.venv/bin/python" python3 python py; do
+    [ -n "$PY" ] || continue
+    # Se ejecuta de verdad: en Windows "python3" puede ser un acceso directo vacío.
+    if "$PY" -c "import sys" >/dev/null 2>&1; then
+        exec "$PY" "$RAIZ/scripts/escanear_secretos.py" --staged
+    fi
+done
+echo "pre-commit: no se encontró Python; no se pudo comprobar si hay secretos." >&2
+exit 1

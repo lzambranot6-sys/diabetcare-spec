@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — DiabetCare S.A.{% endblock %}
+{% block content %}
+
+{% set espacio = (current_user.espacios[0].etiqueta if current_user.espacios|length == 1 else None) %}
+<header class="page-header inicio-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="layout-dashboard" class="dc-icon-sm"></i> {{ rol_legible }}{% if espacio %} · {{ espacio }}{% endif %}</p>
+    <h1 class="page-title">Hola, {{ (current_user.nombre or current_user.username) }}</h1>
+    <p class="page-subtitle">
+      {% if puede.clinico %}Resumen de tu {{ "consultorio" if current_user.en_consultorio else "clínica" }} y de tu agenda.
+      {% elif puede.admin_clinica %}Resumen de tu institución: agenda, pacientes y actividad.
+      {% elif puede.admin_global %}Supervisión de toda la red DiabetCare: volumen, instituciones y actividad.
+      {% else %}Indicadores y análisis disponibles para tu ámbito.{% endif %}
+    </p>
+  </div>
+  {% if current_user.tiene_licencia and not current_user.is_admin %}
+  <span class="badge badge-premium"><i data-lucide="badge-check" class="dc-icon-sm"></i> Premium
+    {% if current_user.origen_licencia == 'clinica' %}· cubierto por tu clínica{% elif current_user.origen_licencia == 'individual' %}· plan individual{% endif %}</span>
+  {% endif %}
+</header>
+
+{% if analitica_no_disponible %}
+<div class="flash flash-warning" role="status">
+  <i data-lucide="triangle-alert"></i>
+  <span>Las métricas no están disponibles: el servicio analítico no respondió. Las cifras de abajo no reflejan tus datos.</span>
+</div>
+{% endif %}
+
+{% if current_user.es_freemium %}
+<div class="panel plan-gratis">
+  <div class="panel-body">
+    <div>
+      <strong>Estás en el plan gratuito</strong>
+      <p>Pacientes y Citas funcionan sin pagar. Análisis, registros e informes se desbloquean con un plan individual o con la licencia de tu clínica.</p>
+    </div>
+    <a href="/suscripciones" class="btn-primary">Ver planes</a>
+  </div>
+</div>
+{% endif %}
+
+<section class="kpi-grid" aria-label="Indicadores del ámbito">
+  <div class="kpi">
+    <span class="kpi-icono"><i data-lucide="users"></i></span>
+    <span class="kpi-valor">{{ metrics.get('total', 0)|celda }}</span>
+    <span class="kpi-etiqueta">Registros de pacientes</span>
+    <span class="kpi-pista">En tu ámbito de datos</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-icono"><i data-lucide="droplet"></i></span>
+    <span class="kpi-valor">{{ metrics.get('pct_diabetes', 0)|celda }} %</span>
+    <span class="kpi-etiqueta">Con diabetes</span>
+    <span class="kpi-pista">{{ metrics.get('con_diabetes', 0)|celda }} registros</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-icono"><i data-lucide="heart-pulse"></i></span>
+    <span class="kpi-valor">{{ metrics.get('pct_hipertension', 0)|celda }} %</span>
+    <span class="kpi-etiqueta">Con hipertensión</span>
+    <span class="kpi-pista">{{ metrics.get('con_hipertension', 0)|celda }} registros</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-icono"><i data-lucide="heart"></i></span>
+    <span class="kpi-valor">{{ metrics.get('pct_heart', 0)|celda }} %</span>
+    <span class="kpi-etiqueta">Con enfermedad cardíaca</span>
+    <span class="kpi-pista">{{ metrics.get('con_heart', 0)|celda }} registros</span>
+  </div>
+</section>
+
+{% if metrics.get('n_adicionales') %}
+<details class="nota nota-aviso nota-procedencia-plegable">
+  <summary><i data-lucide="flask-round"></i>
+    <span><strong>Datos de ensayo:</strong> conjunto mixto ({{ metrics.n_referencia|celda }} registros del dataset público verificado + {{ metrics.n_adicionales|celda }} generados). Los porcentajes no son una prevalencia clínica. <u>Ver detalle</u></span>
+  </summary>
+  <p>
+    {{ metrics.etiqueta_ref }}: {{ metrics.n_referencia|celda }} registros
+    {% if metrics.pct_diabetes_ref is not none %}(diabetes en ese conjunto: {{ metrics.pct_diabetes_ref|celda }} %){% endif %}.
+    Registros adicionales generados para pruebas de volumen o dados de alta en la aplicación:
+    {{ metrics.n_adicionales|celda }}. {{ metrics.detalle_ref }}
+  </p>
+</details>
+{% endif %}
+
+<div class="inicio-columnas">
+  {% if puede.agenda %}
+  <section class="panel">
+    <div class="panel-head">
+      <h2><i data-lucide="calendar-clock" class="dc-icon-sm"></i> Próximas citas</h2>
+      <a href="/citas" class="btn-ghost">Ver agenda</a>
+    </div>
+    {% if proximas_citas %}
+    <ul class="agenda-lista">
+      {% for c in proximas_citas %}
+      <li>
+        <span class="agenda-fecha">{{ c.fecha|fecha }}</span>
+        <span class="agenda-pac"><strong>{{ c.paciente }}</strong><span>{{ c.motivo or 'Sin motivo indicado' }}</span></span>
+        <span class="estado estado-prog">{{ c.estado }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="panel-body"><div class="vacio"><i data-lucide="calendar-check"></i><strong>Sin citas próximas</strong><span>No hay citas programadas desde hoy en tu ámbito.</span></div></div>
+    {% endif %}
+  </section>
+  {% endif %}
+  <section class="panel">
+    <div class="panel-head"><h2><i data-lucide="trophy" class="dc-icon-sm"></i> Mayor volumen</h2></div>
+    <dl class="destacados">
+      <div><dt>Institución con más registros</dt><dd>{{ metrics.get('clinica_top', 'N/D') }}</dd></div>
+      <div><dt>Médico con más registros</dt><dd>{{ metrics.get('medico_top', 'N/D') }}</dd></div>
+    </dl>
+  </section>
+</div>
+
+<h2 class="section-heading">Distribución de los registros</h2>
+<div class="charts-grid">
+  <div class="chart-card">
+    <h3>Registros por rango de edad</h3>
+    <canvas id="chartEdad"></canvas>
+  </div>
+  <div class="chart-card">
+    <h3>Registros por ubicación (15 con más registros)</h3>
+    <canvas id="chartUbicacion"></canvas>
+  </div>
+  <div class="chart-card">
+    <h3>Registros por tipo de diabetes</h3>
+    <canvas id="chartTipo"></canvas>
+  </div>
+</div>
+
+<h2 class="section-heading">Accesos rápidos</h2>
+<nav class="accesos" aria-label="Accesos rápidos">
+  {% for g in nav.grupos %}{% for it in g['items'] if it.ruta != '/' %}
+  <a href="{{ it.ruta }}" class="acceso">
+    <span class="acceso-icono"><i data-lucide="{{ it.icono }}"></i></span>
+    <span class="acceso-texto"><strong>{{ it.nombre }}</strong><span>{{ g.titulo }}</span></span>
+  </a>
+  {% endfor %}{% endfor %}
+  {% for b in nav.bloqueados %}
+  <a href="/suscripciones" class="acceso acceso-bloqueado">
+    <span class="acceso-icono"><i data-lucide="lock"></i></span>
+    <span class="acceso-texto"><strong>{{ b.nombre }}</strong><span>Requiere plan</span></span>
+  </a>
+  {% endfor %}
+</nav>
+
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script id="chart-data" type="application/json">{{ chart_data | tojson }}</script>
+<script>
+const chartData = JSON.parse(document.getElementById('chart-data').textContent);
+const ct = (typeof dcChartTheme === 'function') ? dcChartTheme() : {
+  label: '#e0e0e0', muted: '#aaa', grid: '#222',
+  primary: '#00ff88', primaryDim: 'rgba(0,255,136,0.6)', doughnutBorder: '#0a0a0a'
+};
+// Fase 3: función (no objeto compartido). Chart.js escribe en las opciones
+// los tipos de eje del primer gráfico; al reutilizar el mismo objeto, el
+// gráfico horizontal de ubicaciones heredaba los ejes cambiados y salía vacío.
+const chartDefaults = () => ({
+  responsive: true,
+  plugins: {
+    legend: { display: false }
+  },
+  scales: {
+    x: { ticks: { color: ct.muted }, grid: { color: ct.grid } },
+    y: { ticks: { color: ct.muted }, grid: { color: ct.grid }, beginAtZero: true }
+  }
+});
+
+if (chartData.edad.labels.length) {
+  new Chart(document.getElementById('chartEdad'), {
+    type: 'bar',
+    data: {
+      labels: chartData.edad.labels,
+      datasets: [{ label: 'Pacientes', data: chartData.edad.values, backgroundColor: ct.primaryDim, borderColor: ct.primary, borderWidth: 1 }]
+    },
+    options: chartDefaults()
+  });
+}
+
+if (chartData.ubicacion.labels.length) {
+  new Chart(document.getElementById('chartUbicacion'), {
+    type: 'bar',
+    data: {
+      labels: chartData.ubicacion.labels,
+      datasets: [{ label: 'Pacientes', data: chartData.ubicacion.values, backgroundColor: ct.primaryDim, borderColor: ct.primary, borderWidth: 1 }]
+    },
+    options: (() => {
+      // Barras horizontales: el eje de valores (x) empieza en 0 para no
+      // exagerar diferencias entre ubicaciones con conteos parecidos.
+      const o = chartDefaults();
+      o.indexAxis = 'y';
+      o.scales.x.beginAtZero = true;
+      o.maintainAspectRatio = false;  // altura propia: 15 etiquetas legibles
+      o.scales.y.ticks.autoSkip = false;
+      return o;
+    })()
+  });
+}
+
+if (chartData.tipo_diabetes.labels.length) {
+  new Chart(document.getElementById('chartTipo'), {
+    type: 'doughnut',
+    data: {
+      labels: chartData.tipo_diabetes.labels,
+      datasets: [{
+        data: chartData.tipo_diabetes.values,
+        backgroundColor: [ct.primary, ct.series2, ct.series3, ct.series4],
+        borderColor: ct.doughnutBorder,
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { position: 'bottom', labels: { color: ct.label } } }
+    }
+  });
+}
+</script>
+
+{% endblock %}

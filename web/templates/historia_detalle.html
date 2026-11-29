@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Historia {{ paciente.codigo_paciente }} — DiabetCare{% endblock %}
+{% block content %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:25px;">
+  <div>
+    <h1 style="color:var(--color-primary); font-size:28px;">
+      {{ paciente.nombres }} {{ paciente.apellidos }}
+    </h1>
+    <p style="color:var(--color-text-muted); font-size:14px; margin-top:5px;">
+      {{ paciente.codigo_paciente }}
+      {% if historia %} · {{ historia.numero_historia }}{% endif %}
+    </p>
+  </div>
+  <a href="/historias" class="btn-volver">← Volver</a>
+  <a href="/seguimiento-diabetes/{{ paciente.id_paciente }}" class="btn-primary btn-small" style="margin-left:8px;">Seguimiento diabetes</a>
+</div>
+
+<div class="analysis-profile-grid">
+  <div class="card analysis-profile-card">
+    <h3>Datos del paciente</h3>
+    <div class="profile-grid">
+      <div><span class="profile-label">Género</span><span>{{ paciente.genero or '—' }}</span></div>
+      <div><span class="profile-label">Raza</span><span>{{ paciente.raza or '—' }}</span></div>
+      <div><span class="profile-label">Ubicación</span><span>{{ paciente.ubicacion or '—' }}</span></div>
+      <div><span class="profile-label">Clínica</span><span>{{ paciente.clinica or '—' }}</span></div>
+      <div><span class="profile-label">Documento</span><span>{{ paciente.documento_identidad or '—' }}</span></div>
+      <div><span class="profile-label">Teléfono</span><span>{{ paciente.telefono or '—' }}</span></div>
+      <div><span class="profile-label">Desde dataset</span><span>{{ 'Sí' if paciente.origen_tamizaje else 'No' }}</span></div>
+      <div><span class="profile-label">Activo</span><span>{{ 'Sí' if paciente.activo else 'No' }}</span></div>
+    </div>
+  </div>
+
+  <div class="card indicadores-card">
+    <h3>Último control clínico</h3>
+    {% if tamizaje %}
+    <div class="indicadores-grid">
+      <div class="indicador indicador-{{ 'danger' if tamizaje.glucosa >= 126 else 'warning' if tamizaje.glucosa >= 100 else 'normal' }}">
+        <span class="indicador-valor">{{ tamizaje.glucosa }}</span>
+        <span class="indicador-unidad">mg/dL</span>
+        <span class="indicador-nombre">Glucosa</span>
+      </div>
+      <div class="indicador indicador-{{ 'danger' if tamizaje.hba1c >= 6.5 else 'warning' if tamizaje.hba1c >= 5.7 else 'normal' }}">
+        <span class="indicador-valor">{{ tamizaje.hba1c }}</span>
+        <span class="indicador-unidad">%</span>
+        <span class="indicador-nombre">HbA1c</span>
+      </div>
+      <div class="indicador indicador-{{ 'danger' if tamizaje.bmi >= 30 else 'warning' if tamizaje.bmi >= 25 else 'normal' }}">
+        <span class="indicador-valor">{{ tamizaje.bmi }}</span>
+        <span class="indicador-unidad">kg/m²</span>
+        <span class="indicador-nombre">BMI</span>
+      </div>
+    </div>
+    <p style="margin-top:15px; color:var(--color-text-muted); font-size:13px;">
+      Riesgo: <strong style="color:var(--color-primary);">{{ tamizaje.riesgo or '—' }}</strong>
+      · Tipo: {{ tamizaje.tipo_diabetes or '—' }}
+      · Año: {{ tamizaje.anio_registro or '—' }}
+    </p>
+    {% else %}
+    <p style="color:var(--color-text-muted);">Sin control clínico registrado.</p>
+    {% endif %}
+  </div>
+</div>
+
+<h2 class="section-title" style="margin-top:25px;">Diagnósticos</h2>
+<p style="color:var(--color-text-muted);font-size:13px;margin-bottom:10px;">
+  Publica en el portal para que el paciente lo vea en <strong>Mi salud</strong>.
+</p>
+<div class="table-wrapper" style="margin-bottom:25px;">
+  <table>
+    <thead><tr><th>Fecha</th><th>Tipo diabetes</th><th>CIE-10</th><th>Descripción</th><th>Médico</th><th>Portal</th></tr></thead>
+    <tbody>
+      {% for d in diagnosticos %}
+      <tr>
+        <td>{{ d[1] }}</td>
+        <td>{{ d[2] or '—' }}</td>
+        <td>{{ d[3] or '—' }}</td>
+        <td>{{ d[4] or '—' }}</td>
+        <td>{{ d[5] or '—' }}</td>
+        <td>
+          {% if current_user.has_role('admin', 'medico') %}
+          {% if puede.clinico %}<form method="post" action="/portal/publicar/diagnostico/{{ d[0] }}" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if d[6] %}
+            <input type="hidden" name="visible" value="0">
+            <button type="submit" class="btn-action">Ocultar</button>
+            {% else %}
+            <input type="hidden" name="visible" value="1">
+            <button type="submit" class="btn-action btn-action-ok">Publicar</button>
+            {% endif %}
+          </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+          {% else %}
+          {{ 'Visible' if d[6] else '—' }}
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="text-align:center;color:var(--color-text-muted);">Sin diagnósticos.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="section-title" style="margin-top:10px;">Prescripciones / recetas</h2>
+<div class="table-wrapper" style="margin-bottom:25px;">
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th><th>Medicamento</th><th>Dosis</th><th>Frecuencia</th>
+        <th>Indicaciones</th><th>Médico</th><th>Portal</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in prescripciones %}
+      <tr>
+        <td>{{ r[1] }}</td>
+        <td>{{ r[2] }}</td>
+        <td>{{ r[3] }}</td>
+        <td>{{ r[4] }}</td>
+        <td>{{ r[5] or '—' }}</td>
+        <td>{{ r[6] or '—' }}</td>
+        <td>
+          {% if current_user.has_role('admin', 'medico') %}
+          {% if puede.clinico %}<form method="post" action="/portal/publicar/prescripcion/{{ r[0] }}" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if r[7] %}
+            <input type="hidden" name="visible" value="0">
+            <button type="submit" class="btn-action">Ocultar</button>
+            {% else %}
+            <input type="hidden" name="visible" value="1">
+            <button type="submit" class="btn-action btn-action-ok">Publicar</button>
+            {% endif %}
+          </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+          {% else %}
+          {{ 'Visible' if r[7] else '—' }}
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);">Sin prescripciones.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+  <div>
+    <h2 class="section-title">Signos vitales</h2>
+    <div class="table-wrapper">
+      <table>
+        <thead><tr><th>Fecha</th><th>Peso</th><th>Talla</th><th>FC</th><th>Temp</th></tr></thead>
+        <tbody>
+          {% for s in signos %}
+          <tr>
+            <td>{{ s[0] }}</td>
+            <td>{{ s[1] or '—' }}</td>
+            <td>{{ s[2] or '—' }}</td>
+            <td>{{ s[3] or '—' }}</td>
+            <td>{{ s[4] or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" style="text-align:center;color:var(--color-text-muted);">Sin registros.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div>
+    <h2 class="section-title">Contactos / Hábitos / Alergias</h2>
+    <div class="card" style="width:100%; margin-bottom:15px;">
+      <h3>Contactos</h3>
+      {% for c in contactos %}
+      <p style="color:var(--color-text); font-size:14px;">{{ c[0] }} · {{ c[1] or '' }} · {{ c[2] }}</p>
+      {% else %}
+      <p style="color:var(--color-text-muted);">Sin contactos.</p>
+      {% endfor %}
+    </div>
+    <div class="card" style="width:100%; margin-bottom:15px;">
+      <h3>Hábitos</h3>
+      {% for h in habitos %}
+      <p style="color:var(--color-text); font-size:14px;">Tabaquismo: {{ h[0] or '—' }} · Actividad: {{ h[1] or '—' }}</p>
+      {% else %}
+      <p style="color:var(--color-text-muted);">Sin hábitos.</p>
+      {% endfor %}
+    </div>
+    <div class="card" style="width:100%;">
+      <h3>Alergias</h3>
+      {% for a in alergias %}
+      <p style="color:var(--color-text); font-size:14px;">{{ a[0] }} — {{ a[1] or '' }} ({{ a[2] or 'N/D' }})</p>
+      {% else %}
+      <p style="color:var(--color-text-muted);">Sin alergias registradas.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}

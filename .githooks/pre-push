@@ -1,0 +1,33 @@
+#!/bin/sh
+# DiabetCare — antes de publicar, revisa las líneas añadidas en los commits
+# que se van a subir. El repositorio es PÚBLICO.
+#
+# Activación (una vez por clon):  git config core.hooksPath .githooks
+# Saltarlo (solo si estás seguro): git push --no-verify
+
+RAIZ=$(git rev-parse --show-toplevel) || exit 1
+PY=""
+for C in "$DIABETCARE_PYTHON" "$RAIZ/.venv/Scripts/python.exe" "$RAIZ/.venv/bin/python" python3 python py; do
+    [ -n "$C" ] || continue
+    # Se ejecuta de verdad: en Windows "python3" puede ser un acceso directo vacío.
+    if "$C" -c "import sys" >/dev/null 2>&1; then PY="$C"; break; fi
+done
+if [ -z "$PY" ]; then
+    echo "pre-push: no se encontró Python; no se pudo comprobar si hay secretos." >&2
+    exit 1
+fi
+
+CERO=0000000000000000000000000000000000000000
+ESTADO=0
+while read -r ref_local sha_local ref_remota sha_remota; do
+    [ "$sha_local" = "$CERO" ] && continue          # borrado de rama remota
+    if [ "$sha_remota" = "$CERO" ]; then
+        # Rama nueva: revisar solo los commits que el remoto aún no tiene.
+        RANGO="$sha_local --not --remotes"
+    else
+        RANGO="$sha_remota..$sha_local"
+    fi
+    # shellcheck disable=SC2086
+    "$PY" "$RAIZ/scripts/escanear_secretos.py" --rango "$RANGO" || ESTADO=1
+done
+exit $ESTADO

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Dimensiones — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="boxes" class="dc-icon-sm"></i> Análisis e informes</p>
+    <h1 class="page-title">Dimensiones</h1>
+    <p class="page-subtitle">Las categorías con que se clasifican los registros de tamizaje en los indicadores e informes: qué significa cada una, de dónde salen sus valores y cuántos registros las usan.</p>
+  </div>
+</header>
+
+<div class="nota{% if entorno_datos == 'ensayo' %} nota-aviso{% endif %}" style="margin-bottom:18px;">
+  <i data-lucide="{{ 'flask-round' if entorno_datos == 'ensayo' else 'info' }}"></i>
+  <span>Los valores se muestran <strong>tal como están guardados</strong>; muchos están en inglés porque vienen así del conjunto de datos de origen. La columna «Aclaración» es solo una ayuda de lectura: no reemplaza el valor.{% if entorno_datos == 'ensayo' %} <strong>Entorno de ensayo:</strong> los recuentos son de datos de prueba, no estadísticas clínicas reales.{% endif %}</span>
+</div>
+
+{% if error_ch %}
+<div class="vacio panel" style="padding:28px;"><i data-lucide="database-zap"></i><strong>No se pudo consultar el almacén analítico</strong><span>Las dimensiones están en ClickHouse. Inténtalo más tarde.</span></div>
+{% else %}
+<div class="dim-layout">
+  <nav class="dim-indice" aria-label="Índice de dimensiones">
+    <div class="buscador-local" style="margin:0 0 12px;">
+      <label for="filtro-dim" class="sr-only">Buscar un valor</label>
+      <i data-lucide="search" class="dc-icon-sm"></i>
+      <input type="search" id="filtro-dim" placeholder="Buscar un valor…" data-filtra=".dim-tarjeta tbody tr">
+    </div>
+    {% for g, titulo in grupos %}
+    <p class="dim-indice-grupo">{{ titulo }}</p>
+    <ul>
+      {% for d in dims if d.grupo == g %}<li><a href="#dim-{{ d.clave }}">{{ d.titulo }} <span class="chip-n">{{ d.valores|length }}</span></a></li>{% endfor %}
+    </ul>
+    {% endfor %}
+  </nav>
+
+  <div class="dim-contenido">
+    {% for g, titulo in grupos %}
+    <h2 class="section-heading dim-grupo-titulo">{{ titulo }}</h2>
+    {% for d in dims if d.grupo == g %}
+    <section class="panel dim-tarjeta" id="dim-{{ d.clave }}" aria-labelledby="t-{{ d.clave }}">
+      <div class="panel-head">
+        <h3 id="t-{{ d.clave }}">{{ d.titulo }}</h3>
+        <span class="texto-suave" style="font-size:12.5px;">{{ d.valores|length }} valor{{ '' if d.valores|length == 1 else 'es' }} · {{ d.total_uso|celda }} registros clasificados</span>
+      </div>
+      <div class="dim-meta">
+        <p><strong>Qué representa.</strong> {{ d.que }}</p>
+        <p><strong>De dónde vienen los valores.</strong> {{ d.origen }}</p>
+      </div>
+      <div class="tabla-scroll"><table class="tabla-tarjetas">
+        <thead><tr>{% for c, et in d.columnas %}<th>{{ et }}</th>{% endfor %}{% if d.aclaraciones %}<th>Aclaración</th>{% endif %}<th>Registros que lo usan</th></tr></thead>
+        <tbody>
+        {% for v in d.valores %}
+          <tr>
+            {% for celda in v.celdas %}<td data-label="{{ d.columnas[loop.index0][1] }}">{% if loop.first %}<strong>{{ celda }}</strong>{% else %}{{ celda }}{% endif %}</td>{% endfor %}
+            {% if d.aclaraciones %}<td class="texto-suave" data-label="Aclaración">{{ v.aclaracion or '—' }}</td>{% endif %}
+            <td data-label="Registros">{% if v.uso %}{{ v.uso|celda }}{% else %}<span class="texto-suave">Sin uso</span>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ d.columnas|length + 2 }}"><div class="vacio"><strong>Sin valores</strong></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if can_admin and d.agregar %}
+      <details class="dim-agregar">
+        <summary><i data-lucide="plus" class="dc-icon-sm"></i> Agregar un valor</summary>
+        <p class="texto-suave">Solo para valores que aparecerán en cargas futuras. Los valores existentes no se editan ni se borran aquí: los usan {{ d.total_uso|celda }} registros y cambiarlos alteraría su clasificación.</p>
+        <form method="post" action="/dimensiones/{{ d.agregar }}/crear" class="dim-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="/dimensiones#dim-{{ d.clave }}">
+          {% if d.agregar == 'anio' %}
+          <label for="nuevo-{{ d.clave }}" class="sr-only">Año</label>
+          <input type="number" id="nuevo-{{ d.clave }}" name="anio" required min="1900" max="2100" placeholder="p. ej. 2024">
+          {% else %}
+          <label for="nuevo-{{ d.clave }}" class="sr-only">Valor nuevo</label>
+          <input type="text" id="nuevo-{{ d.clave }}" name="{{ d.agregar }}" required maxlength="80" placeholder="Escríbelo como aparece en los datos de origen">
+          {% endif %}
+          <button type="submit" class="btn-primary btn-small">Agregar</button>
+        </form>
+      </details>
+      {% endif %}
+    </section>
+    {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+<script src="{{ url_for('static', filename='gestion.js') }}"></script>
+{% endblock %}

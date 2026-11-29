@@ -1,0 +1,66 @@
+{# Formularios de alta/edición de Personal e Infraestructura (rutas_gestion.py).
+   Un único modal por entidad: «Agregar» lo abre vacío y «Editar» lo rellena con
+   data-registro (incluida la huella de versión para detectar cambios ajenos). #}
+
+{% macro campo(c, opciones, ent, ambito_fijo=False) %}
+  {% set fid = ent.clave ~ '-' ~ c.nombre %}
+  {% if c.tipo == 'bool' %}
+  <div class="campo campo-check">
+    <label><input type="checkbox" id="{{ fid }}" name="{{ c.nombre }}" value="1" checked> {{ c.etiqueta }}</label>
+    <small class="texto-suave">Desmárcalo cuando la persona deje de trabajar aquí. Se conserva su historial.</small>
+  </div>
+  {% elif c.nombre == 'id_clinica' and ambito_fijo %}
+  <input type="hidden" id="{{ fid }}" name="id_clinica" value="{{ opciones.instituciones[0][0] if opciones.instituciones else '' }}">
+  <div class="campo"><span class="campo-etiqueta">{{ c.etiqueta }}</span><strong>{{ opciones.instituciones[0][1] if opciones.instituciones else '—' }}</strong></div>
+  {% else %}
+  <div class="campo{% if c.tipo == 'area' %} campo-ancho{% endif %}">
+    <label for="{{ fid }}">{{ c.etiqueta }}{% if c.requerido %} <span class="obligatorio" aria-hidden="true">*</span>{% endif %}</label>
+    {% if c.tipo == 'select' %}
+    <select id="{{ fid }}" name="{{ c.nombre }}"{% if c.requerido %} required{% endif %}{% if c.opciones == 'departamentos' %} data-filtra-por-clinica{% endif %}>
+      <option value="">{{ 'Elige…' if c.requerido else 'Sin asignar' }}</option>
+      {% for o in opciones[c.opciones] %}
+      <option value="{{ o[0] }}"{% if c.opciones == 'departamentos' %} data-clinica="{{ o[2] }}"{% endif %}>{{ o[1] }}</option>
+      {% endfor %}
+    </select>
+    {% elif c.tipo == 'area' %}
+    <textarea id="{{ fid }}" name="{{ c.nombre }}" rows="2"></textarea>
+    {% elif c.tipo == 'entero' %}
+    <input type="number" id="{{ fid }}" name="{{ c.nombre }}"{% if c.rango %} min="{{ c.rango[0] }}" max="{{ c.rango[1] }}"{% endif %} inputmode="numeric">
+    {% elif c.tipo == 'fecha' %}
+    <input type="date" id="{{ fid }}" name="{{ c.nombre }}" max="{{ hoy_iso }}">
+    {% else %}
+    <input type="text" id="{{ fid }}" name="{{ c.nombre }}"{% if c.max %} maxlength="{{ c.max }}"{% endif %}{% if c.requerido %} required{% endif %} autocomplete="off"{% if c.mayus %} style="text-transform:uppercase"{% endif %}>
+    {% endif %}
+    {% if c.ayuda %}<small class="texto-suave">{{ c.ayuda }}</small>{% endif %}
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro modal(ent, opciones, base, ambito_fijo=False) %}
+<div class="modal-overlay" id="modal-{{ ent.clave }}" role="dialog" aria-modal="true" aria-labelledby="titulo-{{ ent.clave }}">
+  <div class="modal-box">
+    <h3 id="titulo-{{ ent.clave }}" data-titulo-crear="Agregar {{ ent.singular }}" data-titulo-editar="Editar {{ ent.singular }}">Agregar {{ ent.singular }}</h3>
+    <form method="post" class="form-gestion" data-entidad="{{ ent.clave }}"
+          data-accion-crear="{{ url_for('infraestructura_' ~ ent.clave ~ '_crear') if ent.clave in ('hospital','sucursal','consultorio','cama') else url_for('gestion_' ~ ent.clave ~ '_crear') }}"
+          data-accion-editar="{{ base }}/{{ ent.clave }}/__ID__/editar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="">
+      <div class="form-grid">
+        {% for c in ent.campos %}{{ campo(c, opciones, ent, ambito_fijo) }}{% endfor %}
+      </div>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="cerrarModal('modal-{{ ent.clave }}')">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro boton_agregar(clave, texto) %}
+<button type="button" class="btn-ghost btn-small" data-abrir="{{ clave }}"><i data-lucide="plus" class="dc-icon-sm"></i> {{ texto }}</button>
+{% endmacro %}
+
+{% macro boton_editar(clave, registro, nombre) %}
+<button type="button" class="btn-action" data-editar="{{ clave }}" data-registro='{{ registro|tojson }}' aria-label="Editar {{ nombre }}"><i data-lucide="pencil" class="dc-icon-sm"></i> Editar</button>
+{% endmacro %}

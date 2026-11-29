@@ -1,0 +1,126 @@
+# Proyecto con el nombre de siempre: reutiliza contenedores y volumen p6_airflow_*.
+name: p6_airflow
+
+# Airflow local para orquestar el ETL DiabetCare.
+# Uso (desde P6_airflow/). Las credenciales se leen del .env de la raíz:
+#   docker compose --env-file ../.env up airflow-init
+#   docker compose --env-file ../.env up -d
+# UI: http://localhost:8080  (usuario admin / AIRFLOW_ADMIN_PASSWORD del .env)
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.4-python3.12
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:?Define AIRFLOW_DB_PASSWORD en .env}@postgres/airflow
+    # Debe ser una clave Fernet válida (32 bytes base64 url-safe).
+    AIRFLOW__CORE__FERNET_KEY: "${AIRFLOW_FERNET_KEY:?Define AIRFLOW_FERNET_KEY en .env}"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    DIABETCARE_ROOT: /opt/diabetcare
+    PYTHONPATH: /opt/diabetcare:/opt/diabetcare/orquestacion/airflow
+    # Entorno REAL: todo DAG falla en verificar_entorno salvo autorización expresa.
+    DIABETCARE_ENTORNO: real
+    DIABETCARE_AIRFLOW_REAL_AUTORIZADO: "${DIABETCARE_AIRFLOW_REAL_AUTORIZADO:-0}"
+    CLICKHOUSE_HOST: host.docker.internal
+    CLICKHOUSE_PORT: "8123"
+    CLICKHOUSE_USER: default
+    CLICKHOUSE_PASSWORD: "${CLICKHOUSE_PASSWORD:?Define CLICKHOUSE_PASSWORD en .env}"
+    DB_HOST: host.docker.internal
+    DB_PORT: "5432"
+    DB_USER: postgres
+    DB_PASSWORD: "${DB_PASSWORD:?Define DB_PASSWORD en .env}"
+    POCKETBASE_URL: "${POCKETBASE_URL:-http://host.docker.internal:8090}"
+    POCKETBASE_EMAIL: "${POCKETBASE_EMAIL:-}"
+    POCKETBASE_PASSWORD: "${POCKETBASE_PASSWORD:-}"
+    # Contraseñas demo para dim_usuario (DAG bootstrap). Ver .env.example.
+    DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-}"
+    DEMO_MEDICO_PASSWORD: "${DEMO_MEDICO_PASSWORD:-}"
+    DEMO_ANALISTA_PASSWORD: "${DEMO_ANALISTA_PASSWORD:-}"
+    AIRFLOW_ALERT_EMAIL: "${AIRFLOW_ALERT_EMAIL:-}"
+    # 1 = permite que el DAG bootstrap borre y recree tablas CH con datos.
+    DIABETCARE_PERMITIR_RECONSTRUCCION_CH: "${DIABETCARE_PERMITIR_RECONSTRUCCION_CH:-0}"
+    _PIP_ADDITIONAL_REQUIREMENTS: "clickhouse-connect pandas numpy werkzeug psycopg2-binary pyarrow requests"
+  volumes:
+    - ../..:/opt/diabetcare
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - ./plugins:/opt/airflow/plugins
+  user: "${AIRFLOW_UID:-50000}:0"
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: "${AIRFLOW_DB_PASSWORD:?Define AIRFLOW_DB_PASSWORD en .env}"
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 5s
+    restart: "no"  # Fase 3: nunca arranca solo con Docker Desktop
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        mkdir -p /opt/airflow/logs /opt/airflow/dags /opt/airflow/plugins
+        airflow db migrate
+        airflow users create \
+          --username admin \
+          --password "${AIRFLOW_ADMIN_PASSWORD:?Define AIRFLOW_ADMIN_PASSWORD en .env}" \
+          --firstname Diabet \
+          --lastname Care \
+          --role Admin \
+          --email admin@diabetcare.local || true
+    environment:
+      <<: *airflow-common-env
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: "no"  # Fase 3: nunca arranca solo con Docker Desktop
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8974/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    restart: "no"  # Fase 3: nunca arranca solo con Docker Desktop
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  postgres-db-volume:

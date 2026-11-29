@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}DiabetCare S.A.{% endblock %}</title>
+  {# Token CSRF para peticiones fetch que modifiquen datos (cabecera X-CSRFToken) #}
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="theme-color" content="#0d1f1b">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dc-theme');
+        document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" defer></script>
+  <script src="{{ url_for('static', filename='icons.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body class="{{ 'con-menu' if nav else 'sin-menu' }}">
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  {% if nav %}
+  {% set mis_espacios = current_user.espacios or [] %}
+  <div class="app-shell">
+    <aside class="sidebar" id="menu-lateral" aria-label="Navegación principal">
+      <div class="sidebar-head">
+        <a class="brand" href="{{ nav.inicio }}" aria-label="DiabetCare, ir al inicio">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="28" height="28"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M16 6c3.6 4.7 6.5 8.4 6.5 12a6.5 6.5 0 0 1-13 0c0-3.6 2.9-7.3 6.5-12Z" fill="#0d1f1b"/><path d="M13 19.5h6M16 16.5v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </span>
+          <span class="brand-name">Diabet<b>Care</b></span>
+        </a>
+        <button type="button" class="icon-btn sidebar-close" data-cerrar-menu aria-label="Cerrar menú">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      {% if entorno_datos == 'ensayo' %}
+      <p class="env-pill" title="Esta copia usa bases de ensayo: los datos no son productivos y no permiten conclusiones clínicas.">
+        <i data-lucide="flask-round"></i> Entorno de ensayo
+      </p>
+      {% endif %}
+      <nav class="sidebar-nav">
+        {% for g in nav.grupos %}
+        <div class="nav-group">
+          {% if g.titulo %}<p class="nav-group-title">{{ g.titulo }}</p>{% endif %}
+          <ul>
+            {% for it in g['items'] %}
+            <li>
+              <a href="{{ it.ruta }}" class="nav-item{% if it.activo %} is-active{% endif %}"{% if it.activo %} aria-current="page"{% endif %}>
+                <i data-lucide="{{ it.icono }}"></i><span>{{ it.nombre }}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+        {% if nav.bloqueados %}
+        <div class="nav-group">
+          <p class="nav-group-title">Con plan Premium</p>
+          <ul>
+            {% for b in nav.bloqueados %}
+            <li><a href="/suscripciones" class="nav-item is-locked" title="Requiere un plan activo"><i data-lucide="lock"></i><span>{{ b.nombre }}</span></a></li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </nav>
+      <div class="sidebar-foot">
+        <div class="cuenta">
+          <span class="cuenta-avatar" aria-hidden="true">{{ (current_user.nombre or current_user.username or "?")[:1]|upper }}</span>
+          <div class="cuenta-texto">
+            <strong>{{ current_user.nombre or current_user.username }}</strong>
+            <span>{{ rol_legible }}</span>
+          </div>
+        </div>
+        {% if mis_espacios|length > 1 %}
+        <form method="post" action="/cuenta/ambito" class="cuenta-espacio"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <label for="sel-espacio">Espacio de trabajo</label>
+          <select id="sel-espacio" name="id_clinica" onchange="this.form.submit()">
+            {% for e in mis_espacios %}
+            <option value="{{ e.id_clinica }}" {% if e.id_clinica == current_user.id_clinica %}selected{% endif %}>{{ e.etiqueta }}</option>
+            {% endfor %}
+          </select>
+        </form>
+        {% elif mis_espacios|length == 1 %}
+        <p class="cuenta-meta"><i data-lucide="map-pin"></i> {{ mis_espacios[0].etiqueta }}</p>
+        {% endif %}
+        {% if current_user.es_freemium %}
+        <a class="cuenta-meta cuenta-plan" href="/suscripciones"><i data-lucide="sparkles"></i> Plan gratuito · ver planes</a>
+        {% elif current_user.tiene_licencia and not current_user.is_admin and not current_user.is_paciente %}
+        <p class="cuenta-meta"><i data-lucide="badge-check"></i> Premium activo</p>
+        {% endif %}
+        <div class="cuenta-acciones">
+          <button type="button" class="theme-toggle" onclick="toggleDiabetCareTheme()" title="Cambiar entre tema claro y oscuro">
+            <i data-lucide="sun" class="theme-icon-dark dc-icon-sm"></i>
+            <i data-lucide="moon" class="theme-icon-light dc-icon-sm"></i>
+            <span data-theme-label>Oscuro</span>
+          </button>
+          <a href="/logout" class="cuenta-salir"><i data-lucide="log-out"></i> Salir</a>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-scrim" data-cerrar-menu></div>
+
+    <div class="app-main">
+      <header class="topbar">
+        <button type="button" class="icon-btn" data-abrir-menu aria-controls="menu-lateral" aria-expanded="false" aria-label="Abrir menú">
+          <i data-lucide="menu"></i>
+        </button>
+        <a class="brand brand-compacto" href="{{ nav.inicio }}"><span class="brand-name">Diabet<b>Care</b></span></a>
+        {% if entorno_datos == 'ensayo' %}<span class="env-pill env-pill-sm">Ensayo</span>{% endif %}
+      </header>
+      <main id="contenido" class="container" tabindex="-1">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+          <div class="flash-stack">
+            {% for category, message in messages %}
+            <div class="flash flash-{{ category }}" role="{{ 'alert' if category in ('error', 'warning') else 'status' }}">
+              <i data-lucide="{{ {'success': 'circle-check', 'error': 'circle-alert', 'warning': 'triangle-alert'}.get(category, 'info') }}"></i>
+              <span>{{ message }}</span>
+              <button type="button" class="flash-cerrar" aria-label="Cerrar aviso" data-cerrar-aviso><i data-lucide="x"></i></button>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </main>
+      <footer class="footer">
+        <p>DiabetCare S.A. · Uso interno: contiene información clínica{% if entorno_datos == 'ensayo' %} · Entorno de ensayo, datos no productivos{% endif %}</p>
+      </footer>
+    </div>
+  </div>
+  {% else %}
+  <main id="contenido" class="container container-publico" tabindex="-1">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="flash flash-{{ category }}" role="{{ 'alert' if category in ('error', 'warning') else 'status' }}"><span>{{ message }}</span></div>
+      {% endfor %}
+    {% endwith %}
+    {{ self.content() }}
+  </main>
+  {% endif %}
+</body>
+</html>

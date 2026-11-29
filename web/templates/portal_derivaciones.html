@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Mis derivaciones — DiabetCare{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Derivaciones</h1>
+    <p class="page-subtitle">Referencias a especialistas publicadas por tu médico</p>
+  </div>
+  <a href="/mi-salud" class="btn-volver">← Mi salud</a>
+</div>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr><th>Fecha</th><th>Médico origen</th><th>Especialista</th><th>Motivo</th><th>Estado</th><th>Notas</th></tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r[0]|fecha(false) }}</td>
+        <td>{{ r[3] or '—' }}</td>
+        <td>{{ r[4] or 'Por asignar' }}</td>
+        <td>{{ r[1] }}</td>
+        <td>{{ r[2] }}</td>
+        <td>{{ r[6] or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" style="text-align:center;color:var(--color-text-dim);">No tienes derivaciones visibles.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

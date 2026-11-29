@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Afiliaciones — DiabetCare{% endblock %}
+{% block content %}
+{% set clase_estado = {"pendiente": "estado-noas", "aprobada": "estado-aten", "rechazada": "estado-canc", "revocada": "estado-canc"} %}
+{% set texto_estado = {"pendiente": "Pendiente de aprobación", "aprobada": "Aprobada", "rechazada": "Rechazada", "revocada": "Acceso retirado"} %}
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="link" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Afiliaciones</h1>
+    <p class="page-subtitle">{% if current_user.is_medico %}Trabaja también en una institución sin perder tu consultorio independiente.{% else %}Médicos que piden trabajar en tu institución y los que ya tienen acceso.{% endif %}</p>
+  </div>
+</header>
+
+<section class="panel afil-pasos" aria-labelledby="t-como">
+  <div class="panel-head"><h2 id="t-como"><i data-lucide="info" class="dc-icon-sm"></i> Cómo funciona</h2></div>
+  <ol class="pasos">
+    <li><span class="paso-n">1</span><div><strong>Qué es afiliarse.</strong> Es pedir permiso para atender en una institución (una clínica de DiabetCare). Si la aceptan, verás a sus pacientes y su agenda mientras trabajes en ella.</div></li>
+    <li><span class="paso-n">2</span><div><strong>Primero se aprueba.</strong> La solicitud queda «pendiente» hasta que la institución (su administración o la administración global) la apruebe. Antes de eso no tienes acceso a ninguno de sus datos.</div></li>
+    <li><span class="paso-n">3</span><div><strong>Tu consultorio sigue aparte.</strong> Tu consultorio independiente es tu espacio privado: sus pacientes no pasan a la institución y la institución no los ve. Lo que registres en la institución tampoco aparece en tu consultorio.</div></li>
+    <li><span class="paso-n">4</span><div><strong>Cómo cambiar de espacio.</strong> Con una afiliación aprobada, en el menú lateral aparece «Espacio de trabajo»: elige «Mi consultorio» o la institución. Todo lo que ves y registras corresponde al espacio elegido.</div></li>
+  </ol>
+</section>
+
+{% if not modelo %}
+<div class="panel" style="padding:18px; max-width:720px;">
+  <p style="margin:0;">Esta función estará disponible cuando se aplique la actualización de espacios de trabajo en la base de datos. No se ha modificado nada.</p>
+</div>
+{% else %}
+
+{% if current_user.is_medico %}
+<section class="panel" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="building-2" class="dc-icon-sm"></i> Mis afiliaciones</h2></div>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Institución</th><th>Estado</th><th>Solicitada</th><th>Resuelta</th></tr></thead>
+    <tbody>
+    {% for id_cli, nombre, estado, origen, solicitado, resuelto in propias %}
+      <tr>
+        <td data-label="Institución"><strong>{{ nombre }}</strong></td>
+        <td data-label="Estado"><span class="estado {{ clase_estado.get(estado, 'estado-noas') }}">{{ texto_estado.get(estado, estado) }}</span></td>
+        <td class="nowrap" data-label="Solicitada">{{ solicitado|fecha }}</td>
+        <td class="nowrap" data-label="Resuelta">{{ resuelto|fecha if resuelto else "—" }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4"><div class="vacio"><i data-lucide="link"></i><strong>Aún no estás afiliado a ninguna institución</strong><span>Trabajas solo en tu consultorio. Puedes solicitar una afiliación abajo.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if disponibles %}
+  <form method="post" action="{{ url_for('afiliaciones_solicitar') }}" class="afil-solicitar form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="campo"><label for="afil-inst">Solicitar afiliación a</label>
+      <select id="afil-inst" name="id_clinica" required>
+        <option value="">Elige una institución…</option>
+        {% for id_cli, nombre, ciudad in disponibles %}<option value="{{ id_cli }}">{{ nombre }}{% if ciudad %} · {{ ciudad }}{% endif %}</option>{% endfor %}
+      </select>
+      <small class="texto-suave">Solo se listan instituciones. Los consultorios de otros médicos no aceptan afiliaciones.</small></div>
+    <button type="submit" class="btn-primary">Enviar solicitud</button>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if gestion %}
+<section class="panel">
+  <div class="panel-head"><h2><i data-lucide="users" class="dc-icon-sm"></i> Solicitudes y médicos afiliados</h2></div>
+  <p class="panel-nota">Al aprobar, el médico podrá ver los pacientes y la agenda de la institución. «Retirar acceso» lo devuelve a su consultorio en su siguiente acción; sus registros previos se conservan.</p>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Institución</th><th>Médico</th><th>Especialidad</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for id_cli, clinica, id_med, medico, especialidad, estado, solicitado in gestion %}
+      <tr>
+        <td data-label="Institución">{{ clinica }}</td>
+        <td data-label="Médico"><strong>{{ medico }}</strong></td>
+        <td data-label="Especialidad">{{ especialidad or "—" }}</td>
+        <td data-label="Estado"><span class="estado {{ clase_estado.get(estado, 'estado-noas') }}">{{ texto_estado.get(estado, estado) }}</span></td>
+        <td class="acciones"><div class="acciones-fila">
+          {% if estado == "pendiente" %}
+          <form method="post" action="{{ url_for('afiliaciones_resolver', id_clinica=id_cli, id_medico=id_med, accion='aprobar') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-ok"><i data-lucide="check" class="dc-icon-sm"></i> Aprobar</button>
+          </form>
+          <form method="post" action="{{ url_for('afiliaciones_resolver', id_clinica=id_cli, id_medico=id_med, accion='rechazar') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger">Rechazar</button>
+          </form>
+          {% elif estado == "aprobada" %}
+          <form method="post" action="{{ url_for('afiliaciones_resolver', id_clinica=id_cli, id_medico=id_med, accion='revocar') }}" onsubmit="return confirm('¿Retirar el acceso de {{ medico }} a {{ clinica }}?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger">Retirar acceso</button>
+          </form>
+          {% endif %}
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% elif current_user.is_admin or current_user.is_admin_clinica %}
+<div class="panel"><div class="vacio"><i data-lucide="inbox"></i><strong>No hay solicitudes ni afiliaciones que gestionar</strong></div></div>
+{% endif %}
+
+{% endif %}
+{% endblock %}

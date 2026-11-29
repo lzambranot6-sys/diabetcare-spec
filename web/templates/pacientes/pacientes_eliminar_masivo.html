@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Confirmar eliminación masiva — DiabetCare S.A.{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 720px;">
+  <h3 class="dc-heading-icon"><i data-lucide="alert-triangle" class="dc-icon-inline dc-icon-warn"></i> Revisa antes de eliminar</h3>
+  <p>Solo se eliminan registros <strong>generados</strong> posteriores al dataset original.
+     El dataset original y los registros enlazados a expedientes clínicos quedan protegidos.</p>
+
+  <table>
+    <tbody>
+      <tr><th style="text-align:left;">Cantidad pedida</th><td>{{ (plan.cantidad_pedida)|celda }}</td></tr>
+      <tr><th style="text-align:left;">Rango de IDs afectado</th><td>{{ (plan.desde)|celda }} – {{ (plan.hasta)|celda }}</td></tr>
+      <tr><th style="text-align:left;">Dataset original protegido</th><td>IDs 1 – {{ (plan.limite_original)|celda }} (procedencia verificada)</td></tr>
+      <tr><th style="text-align:left;">Enlazados a expedientes (protegidos)</th><td>{{ (plan.protegidos|length)|celda }}</td></tr>
+      <tr><th style="text-align:left;">Registros que se eliminarán</th><td><strong>{{ (plan.candidatos)|celda }}</strong></td></tr>
+    </tbody>
+  </table>
+
+  {% if plan.recortado_por_original %}
+  <p style="margin-top: 12px;"><i data-lucide="info" class="dc-icon-inline"></i>
+     La cantidad pedida alcanzaba el dataset original; el rango se recortó para no tocarlo.</p>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('pacientes_eliminar_masivo') }}" style="margin-top: 16px;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="cantidad" value="{{ plan.cantidad_pedida }}">
+    <input type="hidden" name="firma" value="{{ plan.firma() }}">
+    <label for="confirmacion">Para confirmar escribe <strong>{{ plan.confirmacion_esperada }}</strong></label>
+    <input type="text" id="confirmacion" name="confirmacion" autocomplete="off" required
+           style="display:block; margin: 8px 0 16px; padding: 8px; width: 100%; max-width: 320px;">
+    <div class="modal-buttons" style="justify-content: flex-start;">
+      <a class="btn-cancel" href="{{ url_for('pacientes') }}">Cancelar</a>
+      <button type="submit" class="btn-confirm">Eliminar {{ (plan.candidatos)|celda }} registros</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Catálogos — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="list" class="dc-icon-sm"></i> Análisis e informes</p>
+    <h1 class="page-title">Catálogos</h1>
+    <p class="page-subtitle">Listas de referencia que usan los formularios y los registros clínicos: para qué sirve cada una y qué depende de ella.</p>
+  </div>
+</header>
+
+<div class="nota" style="margin-bottom:16px;"><i data-lucide="info"></i>
+  <span><span class="estado estado-aten">Ampliable</span> se pueden añadir valores sin afectar lo ya registrado. <span class="estado estado-noas">Especial cuidado</span> otros registros dependen de sus valores: cambiar o quitar uno alteraría lo ya guardado. Esta pantalla es de consulta; no modifica ningún valor.</span></div>
+
+<div class="dim-layout">
+  <nav class="dim-indice" aria-label="Índice de catálogos">
+    <div class="buscador-local" style="margin:0 0 12px;">
+      <label for="filtro-cat" class="sr-only">Buscar un valor</label>
+      <i data-lucide="search" class="dc-icon-sm"></i>
+      <input type="search" id="filtro-cat" placeholder="Buscar un valor…" data-filtra=".dim-tarjeta tbody tr">
+    </div>
+    {% for g, titulo in grupos %}
+    <p class="dim-indice-grupo">{{ titulo }}</p>
+    <ul>{% for c in catalogos if c.grupo == g %}<li><a href="#cat-{{ c.tabla }}">{{ c.titulo }} <span class="chip-n">{{ c.total|celda }}</span></a></li>{% endfor %}</ul>
+    {% endfor %}
+  </nav>
+  <div class="dim-contenido">
+    {% for g, titulo in grupos %}
+    <h2 class="section-heading dim-grupo-titulo">{{ titulo }}</h2>
+    {% for c in catalogos if c.grupo == g %}
+    <details class="panel dim-tarjeta" id="cat-{{ c.tabla }}"{% if c.total <= 12 %} open{% endif %}>
+      <summary class="panel-head" style="cursor:pointer;">
+        <h3>{{ c.titulo }}</h3>
+        <span class="estado {{ 'estado-aten' if c.nivel == 'administrable' else 'estado-noas' }}">{{ 'Ampliable' if c.nivel == 'administrable' else 'Especial cuidado' }}</span>
+      </summary>
+      <div class="dim-meta">
+        <p><strong>Para qué se usa.</strong> {{ c.para }}</p>
+        <p><strong>{{ 'Por qué es ampliable.' if c.nivel == 'administrable' else 'Por qué requiere cuidado.' }}</strong> {{ c.motivo }}</p>
+        <p><strong>Registros que dependen de esta lista.</strong>
+          {% if c.usos %}{% for nombre, n in c.usos %}{{ n|celda }} en {{ nombre }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}Ninguna tabla la referencia directamente.{% endif %}</p>
+      </div>
+      <div class="tabla-scroll"><table class="tabla-tarjetas">
+        <thead><tr>{% for h in c.columnas %}<th>{{ h }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for fila in c.filas %}
+          <tr>{% for celda in fila %}<td data-label="{{ c.columnas[loop.index0] }}">{% if loop.first %}<strong>{{ celda if celda is not none else '—' }}</strong>{% else %}{{ celda if celda is not none else '—' }}{% endif %}</td>{% endfor %}</tr>
+        {% else %}
+          <tr><td colspan="{{ c.columnas|length or 1 }}"><div class="vacio"><strong>Lista vacía</strong></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if c.total > limite %}<p class="panel-nota">Se muestran los primeros {{ limite }} de {{ c.total|celda }}. Usa la búsqueda para encontrar un valor concreto entre los mostrados.</p>{% endif %}
+    </details>
+    {% endfor %}
+    {% endfor %}
+  </div>
+</div>
+<script src="{{ url_for('static', filename='gestion.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}{{ informe.titulo }} — Informes{% endblock %}
+{% block content %}
+
+{% set qs = request.query_string.decode() %}
+{% set hay_filtros = (filtros_desc or (params and (params.values()|select|list))) %}
+<nav class="migas" aria-label="Ruta"><a href="/informes">Informes</a> <span aria-hidden="true">/</span> <span>{{ presentacion.nombre }}</span></nav>
+<header class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">{{ presentacion.nombre }}</h1>
+    {% if presentacion.resumen %}<p class="page-subtitle">{{ presentacion.resumen }}</p>{% endif %}
+  </div>
+  <div class="page-header-actions">
+    <a href="/informes" class="btn-ghost btn-volver-informes"><i data-lucide="arrow-left" class="dc-icon-sm"></i> Volver a informes</a>
+    {% if informe.runner and not error %}
+    <a href="/informes/{{ informe.id }}/pdf{% if qs %}?{{ qs }}{% endif %}" class="btn-primary"><i data-lucide="download" class="dc-icon-sm"></i> Descargar PDF</a>
+    {% endif %}
+    {% if informe.enlace %}
+    <a href="{{ informe.enlace }}" class="btn-ghost">Abrir pantalla relacionada</a>
+    {% endif %}
+  </div>
+</header>
+
+<section class="ficha-lectura" aria-label="Cómo leer este informe">
+  <div><span class="fl-titulo"><i data-lucide="map-pin" class="dc-icon-sm"></i> Alcance</span><span>{{ ambito or '—' }}</span></div>
+  <div><span class="fl-titulo"><i data-lucide="calendar-range" class="dc-icon-sm"></i> Período</span><span>{{ (resultado.meta.periodo if resultado and resultado.meta and resultado.meta.periodo else presentacion.periodo) or '—' }}</span></div>
+  <div><span class="fl-titulo"><i data-lucide="sliders-horizontal" class="dc-icon-sm"></i> Filtros aplicados</span>
+    <span>{% if filtros_desc %}{% for k, v in filtros_desc.items() %}{% if k != 'Período' %}<span class="chip-aplicado">{{ k }}: {{ v }}</span>{% endif %}{% endfor %}{% if filtros_desc|length == 1 and 'Período' in filtros_desc %}Solo el período{% endif %}{% else %}Ninguno: todo tu ámbito{% endif %}</span></div>
+  {% if presentacion.lectura %}<div class="fl-ancho"><span class="fl-titulo"><i data-lucide="lightbulb" class="dc-icon-sm"></i> Cómo leerlo</span><span>{{ presentacion.lectura }}</span></div>{% endif %}
+</section>
+{% if entorno_datos == 'ensayo' %}
+<p class="nota nota-aviso"><i data-lucide="flask-round"></i><span>Entorno de ensayo: datos no productivos. No permiten conclusiones clínicas.</span></p>
+{% endif %}
+
+{% if informe.params or campos_filtro %}
+<form method="get" class="panel filtros-informe" aria-label="Filtros del informe">
+  <div class="filtros-informe-campos">
+    {% for p in informe.params or [] %}
+    <div class="campo">
+      <label for="par-{{ p.name }}">{{ p.label }}</label>
+      <input id="par-{{ p.name }}" type="text" name="{{ p.name }}" value="{{ params.get(p.name, p.default) }}">
+    </div>
+    {% endfor %}
+    {% for c in campos_filtro %}
+    <div class="campo">
+      <label for="f-{{ c.name }}">{{ c.label }}</label>
+      {% if c.tipo == 'select' %}
+      <select id="f-{{ c.name }}" name="{{ c.name }}">
+        <option value="">Todos</option>
+        {% for v, et in c.opciones %}<option value="{{ v }}"{% if v == c.value %} selected{% endif %}>{{ et }}</option>{% endfor %}
+      </select>
+      {% elif c.tipo == 'date' %}
+      <input id="f-{{ c.name }}" type="date" name="{{ c.name }}" value="{{ c.value }}">
+      {% else %}
+      <input id="f-{{ c.name }}" type="number" name="{{ c.name }}" value="{{ c.value }}" min="1900" max="2100" step="1" inputmode="numeric" placeholder="p. ej. 2020">
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="filtros-informe-acciones">
+    <button type="submit" class="btn-primary">Aplicar filtros</button>
+    {% if qs %}<a href="/informes/{{ informe.id }}" class="btn-ghost">Quitar filtros</a>{% endif %}
+  </div>
+  {% if nota_anio %}<p class="filtros-informe-nota"><i data-lucide="triangle-alert" class="dc-icon-sm"></i> {{ nota_anio }}</p>{% endif %}
+</form>
+{% elif instantanea %}
+<p class="nota"><i data-lucide="camera"></i><span><strong>Sin filtros de período.</strong> {{ instantanea }}</span></p>
+{% endif %}
+
+{% if error %}
+<div class="flash flash-error" role="alert"><i data-lucide="circle-alert"></i><span>{{ error }}</span></div>
+{% endif %}
+
+{% if resultado and resultado.nota and not resultado.sections %}
+<div class="card" style="margin-top:16px;">
+  <p>{{ resultado.nota }}</p>
+  {% if resultado.enlace %}
+  <p style="margin-top:12px;"><a class="btn-primary btn-small" href="{{ resultado.enlace }}">Abrir pantalla</a></p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if resultado and resultado.meta and (resultado.meta.filtro or resultado.meta.nota) %}
+<p class="nota"><i data-lucide="info"></i><span>
+  {% if resultado.meta.filtro %}Filtro aplicado: {{ resultado.meta.filtro }}. {% endif %}{{ resultado.meta.nota or '' }}
+</span></p>
+{% endif %}
+
+{% if resultado and resultado.sections %}
+  {% for sec in resultado.sections %}
+  <section class="informe-seccion">
+    <h2 class="section-heading">{{ sec.title }}</h2>
+
+    {% if sec.kpi %}
+    {# Tablas métrica/valor se muestran como tarjetas, no como tabla ni gráfico #}
+    <div class="informe-kpis">
+      {% for row in sec.rows %}
+      <div class="metric-card">
+        <div class="metric-value">{{ row[1]|celda }}{% if '%' in (row[0]|string) %}<small>%</small>{% endif %}</div>
+        <div class="metric-label">{{ row[0] }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="informe-seccion-body{% if sec.chart %} con-grafico{% if sec.columns|length > 3 %} apilado{% endif %}{% endif %}">
+      {% if sec.chart %}
+      <div class="chart-card informe-chart">
+        <div class="informe-chart-box{% if sec.chart.horizontal %} alto{% endif %}">
+          <canvas id="{{ sec.chart.id }}" aria-label="{{ sec.chart.title }}"></canvas>
+        </div>
+        {% if sec.chart.truncado %}
+        <p class="informe-chart-nota">Se grafican las primeras 15 filas.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="table-wrapper informe-tabla">
+        <table>
+          <thead>
+            <tr>
+              {% for c in (sec.labels or sec.columns) %}
+              <th{% if sec.numeric and sec.numeric[loop.index0] %} class="num"{% endif %}>{{ c }}</th>
+              {% endfor %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in sec.rows %}
+            <tr>
+              {% for cell in row %}
+              <td{% if sec.numeric and sec.numeric[loop.index0] %} class="num"{% endif %}>{{ cell|celda }}</td>
+              {% endfor %}
+            </tr>
+            {% else %}
+            <tr><td colspan="{{ sec.columns|length }}"><div class="vacio"><i data-lucide="inbox"></i><strong>Sin datos para este período o filtro</strong></div></td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% if sec.rows|length > 0 %}
+    <p class="informe-conteo">{{ sec.rows|length|celda }} fila{{ '' if sec.rows|length == 1 else 's' }}</p>
+    {% endif %}
+    {% endif %}
+    {% if sec.nota %}
+    <p class="nota informe-nota-seccion"><i data-lucide="info"></i><span>{{ sec.nota }}</span></p>
+    {% endif %}
+  </section>
+  {% endfor %}
+{% endif %}
+
+<p class="volver-final"><a href="/informes" class="btn-ghost btn-volver-informes"><i data-lucide="arrow-left" class="dc-icon-sm"></i> Volver a informes</a></p>
+
+{% if resultado and resultado.charts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script id="informe-charts-data" type="application/json">{{ resultado.charts | tojson }}</script>
+<script>
+(function () {
+  var charts = JSON.parse(document.getElementById('informe-charts-data').textContent);
+  var ct = window.dcChartTheme ? window.dcChartTheme() : {
+    primary: 'rgba(16, 185, 129, 0.85)',
+    primaryDim: 'rgba(16, 185, 129, 0.5)',
+    label: '#e2e8f0',
+    grid: '#334155'
+  };
+  var palette = [ct.primary, ct.series2 || 'rgba(148,163,184,0.7)', ct.series3 || 'rgba(100,116,139,0.65)',
+                 ct.series4 || 'rgba(71,85,105,0.6)', ct.series5 || 'rgba(56,189,248,0.6)', ct.series6 || 'rgba(251,191,36,0.6)'];
+  var fmt = new Intl.NumberFormat('es-EC', { maximumFractionDigits: 2 });
+  charts.forEach(function (ch) {
+    var el = document.getElementById(ch.id);
+    if (!el) return;
+    var dona = ch.type === 'doughnut';
+    var colors = ch.labels.map(function (_, i) { return palette[i % palette.length]; });
+    var valueAxis = { ticks: { color: ct.label, callback: function (v) { return fmt.format(v); } },
+                      grid: { color: ct.grid }, beginAtZero: true };
+    var catAxis = { ticks: { color: ct.label, autoSkip: false }, grid: { display: false } };
+    new Chart(el, {
+      type: dona ? 'doughnut' : 'bar',
+      data: {
+        labels: ch.labels,
+        datasets: [{
+          label: ch.value_label || 'Valor',
+          data: ch.values,
+          backgroundColor: dona ? colors : ct.primaryDim,
+          borderColor: dona ? 'transparent' : ct.primary,
+          borderWidth: dona ? 0 : 1,
+          borderRadius: dona ? 0 : 4
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: ch.horizontal ? 'y' : 'x',
+        cutout: dona ? '58%' : undefined,
+        plugins: {
+          legend: { display: dona, position: 'bottom', labels: { color: ct.label, boxWidth: 12 } },
+          tooltip: { callbacks: { label: function (c) {
+            var v = dona ? c.parsed : (ch.horizontal ? c.parsed.x : c.parsed.y);
+            return ' ' + (ch.value_label || 'Valor') + ': ' + fmt.format(v);
+          } } }
+        },
+        scales: dona ? {} : (ch.horizontal ? { x: valueAxis, y: catAxis } : { x: catAxis, y: valueAxis })
+      }
+    });
+  });
+})();
+</script>
+{% endif %}
+
+{% endblock %}

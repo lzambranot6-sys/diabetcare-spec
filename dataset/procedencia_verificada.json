@@ -1,0 +1,21 @@
+{
+ "fecha": "2026-11-20",
+ "rango": [
+  1,
+  100000
+ ],
+ "presentes": 99999,
+ "coincidentes": 99995,
+ "ausentes": 1,
+ "excluidos": [
+  99997,
+  99998,
+  99999,
+  100000
+ ],
+ "metodo": "comparación fila a fila de las 8 mediciones contra dataset/diabetes.parquet",
+ "huella": {
+  "count": 99995,
+  "sum": "13241395338749232355"
+ }
+}

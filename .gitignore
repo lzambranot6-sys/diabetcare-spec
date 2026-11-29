@@ -1,0 +1,103 @@
+# ============================================================
+# DiabetCare — .gitignore
+# Nota: .gitignore NO afecta a archivos ya versionados
+# (p. ej. __pycache__/*.pyc antiguos o clickhouse_backup.tar.gz).
+# ============================================================
+
+# --- Entornos virtuales -------------------------------------
+.venv/
+venv/
+env/
+ENV/
+
+# --- Python: bytecode y caches ------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Pruebas y herramientas ---------------------------------
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Resultados generados por run_plan_pruebas.py
+plan_pruebas_junit.xml
+plan_pruebas_resultados.json
+
+# --- Secretos y configuración local -------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Datos sensibles (clínicos / personales) ----------------
+# Respaldos de datos clínicos
+backups/
+# "Correos" de invitación al portal: contienen e-mails reales
+outbox_portal/*
+!outbox_portal/.gitkeep
+# Datasets crudos nuevos (el parquet ya versionado no se ve afectado)
+dataset/*.csv
+
+# --- Volcados y respaldos de bases de datos -----------------
+*.dump
+*.backup
+*.sql.gz
+*.tar.gz
+*.zip
+*.tgz
+*.tar
+*.7z
+*.rar
+*.bz2
+pg_dump*
+*_dump.sql
+*-dump.sql
+*.dump.sql
+*_backup.sql
+*-backup.sql
+clickhouse_backup*
+*.sqlite
+*.sqlite3
+
+# --- Copias de respaldo de archivos (pueden contener secretos) ---
+# Ej.: app.py.bak, config.py.orig, settings.old, app.py~, app_backup.py
+*.bak
+*.bak.*
+*.orig
+*.old
+*.tmp
+*~
+*.swp
+*_backup.*
+*-backup.*
+*.backup.*
+respaldo/
+respaldos/
+backup/
+
+# --- Airflow ------------------------------------------------
+orquestacion/airflow/logs/*
+!orquestacion/airflow/logs/.gitkeep
+orquestacion/airflow/logs_ensayo/
+orquestacion/airflow/plugins/*
+!orquestacion/airflow/plugins/.gitkeep
+airflow.db
+airflow-webserver.pid
+
+# --- Documentos generados (Word / PDF) ----------------------
+*.docx
+~$*
+
+# --- Sistema operativo / editores ---------------------------
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*.bak

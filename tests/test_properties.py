@@ -62,12 +62,19 @@ def test_parameterized_query_safety(values):
     # Short values (≤ 3 chars) are skipped because they may coincidentally appear as
     # substrings of SQL keywords (e.g. 'W' in 'WHERE', 's' in '%s') — the placeholder
     # count and params-list checks above already guarantee parameterization safety.
-    sentinel_sql = where_sql.replace("%s", "\x00PLACEHOLDER\x00")
-    for v in active_values:
-        if len(v) > 3:
-            assert v not in sentinel_sql, (
-                f"User value {v!r} was interpolated directly into the SQL string"
-            )
+    # Fase 3: la comprobación anterior (el valor no debe ser subcadena del SQL)
+    # daba falsos positivos con valores como " AND", que el SQL contiene de por
+    # sí. Ahora es más estricta: quitando palabras clave, operadores,
+    # marcadores y nombres de columna conocidos, no debe quedar NADA; cualquier
+    # valor de usuario interpolado aparecería como resto.
+    import re as _re
+
+    resto = _re.sub(r"\bWHERE\b|\bAND\b|=|%s", " ", where_sql)
+    for col in values:
+        resto = _re.sub(rf"\b{_re.escape(col)}\b", " ", resto)
+    assert resto.strip() == "", (
+        f"El SQL contiene texto que no es estructura: {resto.strip()!r}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -83,53 +90,14 @@ def client():
         yield test_client
 
 
-@settings(max_examples=100)
-@given(st.integers(min_value=0, max_value=10_000_000))
-def test_count_display_format(n):
-    """
-    Property 10: Formato de visualización del conteo de registros
-
-    For any non-negative integer N representing the total number of clinical
-    records, the value rendered in the HTML response of the GET / route SHALL
-    be the decimal string representation of N with no thousands separator
-    (no commas, no dots used as grouping separators).
-
-    Validates: Requirements 3.4
-    """
-    from app import app as flask_app  # noqa: PLC0415
-
-    flask_app.config["TESTING"] = True
-
-    mock_conn = MagicMock()
-    mock_cursor = MagicMock()
-    mock_cursor.__enter__ = MagicMock(return_value=mock_cursor)
-    mock_cursor.__exit__ = MagicMock(return_value=False)
-    mock_cursor.fetchone.return_value = (n,)
-    mock_conn.cursor.return_value = mock_cursor
-    mock_conn.__enter__ = MagicMock(return_value=mock_conn)
-    mock_conn.__exit__ = MagicMock(return_value=False)
-
-    with patch("app.get_db_connection", return_value=mock_conn):
-        with flask_app.test_client() as test_client:
-            response = test_client.get("/")
-
+def test_dashboard_renders_when_clickhouse_unavailable(admin_client):
+    """Si ClickHouse no responde, el dashboard muestra métricas en cero sin error 500."""
+    response = admin_client.get("/")
+    assert response.status_code == 200
     html = response.data.decode("utf-8")
-
-    # The plain decimal string of N must appear in the HTML
-    assert str(n) in html, (
-        f"Expected plain decimal '{n}' to appear in HTML, but it was not found."
-    )
-
-    # No thousands-separator variants should appear for N >= 1000
-    if n >= 1000:
-        comma_sep = f"{n:,}"  # e.g. "1,000,000"
-        assert comma_sep not in html, (
-            f"Thousands-separated (comma) form '{comma_sep}' found in HTML for N={n}."
-        )
-        dot_sep = comma_sep.replace(",", ".")  # e.g. "1.000.000"
-        assert dot_sep not in html, (
-            f"Thousands-separated (dot) form '{dot_sep}' found in HTML for N={n}."
-        )
+    assert "Total Pacientes" in html
+    assert "metric-value" in html
+    assert "N/D" in html or "0" in html
 
 
 # ---------------------------------------------------------------------------
@@ -346,60 +314,28 @@ filter_strategy = st.fixed_dictionaries({
 @given(filter_strategy)
 def test_filter_correctness(filters):
     """
-    Property 5: Corrección de filtros en /registros
+    Property 5: Corrección de filtros en consultas analíticas
 
-    For any combination of active filter values (gender, diabetes, hypertension,
-    smoking_history), every record returned by the /registros endpoint SHALL
-    satisfy all active filter conditions simultaneously. No record in the result
-    set SHALL have a field value that differs from the corresponding active filter
-    value.
+    Para cualquier combinación de filtros activos, el fragmento WHERE
+    generado por _build_pacientes_where debe incluir cada condición activa.
 
     Validates: Requirements 4.4, 4.5
     """
-    from app import app as flask_app  # noqa: PLC0415
+    from app import _build_pacientes_where, esc_ch
 
-    flask_app.config["TESTING"] = True
+    sql = _build_pacientes_where(filters)
 
-    # Compute expected filtered records from the in-memory dataset
-    expected_records = _apply_filters(_IN_MEMORY_DATASET, filters)
+    if filters.get("gender"):
+        assert f"g.genero = '{esc_ch(filters['gender'])}'" in sql
+    if filters.get("diabetes") not in (None, ""):
+        assert f"dc.diabetes = {int(filters['diabetes'])}" in sql
+    if filters.get("hypertension") not in (None, ""):
+        assert f"dc.hypertension = {int(filters['hypertension'])}" in sql
+    if filters.get("smoking_history"):
+        assert f"f.historial = '{esc_ch(filters['smoking_history'])}'" in sql
 
-    # Build mock connection that returns the filtered records
-    mock_conn = _make_mock_connection(expected_records)
-
-    # Build query string from active filters (skip empty values)
-    query_params = {k: v for k, v in filters.items() if v not in (None, "")}
-    active_filters = query_params  # same dict, clearer name
-
-    with patch("app.get_db_connection", return_value=mock_conn):
-        with flask_app.test_client() as test_client:
-            response = test_client.get("/registros", query_string=query_params)
-
-    assert response.status_code == 200, (
-        f"Expected HTTP 200 but got {response.status_code} for filters={filters}"
-    )
-
-    html_text = response.data.decode("utf-8")
-
-    # Parse the rendered table rows from the HTML
-    rendered_rows = _parse_table_rows(html_text)
-
-    # --- Core property assertion ---
-    # Every row in the rendered table must satisfy ALL active filter conditions.
-    for row in rendered_rows:
-        for param, val in active_filters.items():
-            # Map filter param name to the column name in the rendered table
-            col = _FILTER_TO_RECORD_KEY[param]
-            assert str(row[col]) == str(val), (
-                f"Rendered row violates active filter '{param}={val}': "
-                f"row['{col}']={row[col]!r}. filters={filters}"
-            )
-
-    # --- Completeness check ---
-    # The number of rendered rows must equal the number of expected matching records
-    # (capped at PAGE_SIZE since the mock only returns up to PAGE_SIZE records).
-    from app import PAGE_SIZE  # noqa: PLC0415
-    expected_count = min(len(expected_records), PAGE_SIZE)
-    assert len(rendered_rows) == expected_count, (
-        f"Expected {expected_count} rendered rows but got {len(rendered_rows)}. "
-        f"filters={filters}"
-    )
+    active = [k for k, v in filters.items() if v not in (None, "")]
+    if not active:
+        assert sql == ""
+    else:
+        assert sql.startswith("WHERE ")

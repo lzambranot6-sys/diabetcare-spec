@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Seguimiento diabetes — {{ paciente.codigo_paciente }}{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">Seguimiento clínico — diabetes</h1>
+    <p class="page-subtitle">
+      {{ paciente.nombre_completo }} · {{ paciente.codigo_paciente }}
+      {% if tamizaje %} · Estado: <strong>{{ tamizaje.estado_flujo }}</strong>{% endif %}
+    </p>
+  </div>
+  <div class="page-header-actions">
+    <a href="/historias/{{ paciente.id_paciente }}" class="btn-volver">Historia clínica</a>
+    <a href="/analisis?paciente={{ paciente.id_registro_tamizaje or '' }}" class="btn-volver">Análisis CH</a>
+  </div>
+</div>
+
+
+{% set actual = (etapas|selectattr('estado', 'equalto', 'actual')|list|first) %}
+<section class="panel etapas-panel" aria-labelledby="t-etapas">
+  <div class="panel-head">
+    <h2 id="t-etapas"><i data-lucide="route" class="dc-icon-sm"></i> Etapas del seguimiento</h2>
+    {% if actual %}<span class="estado estado-noas">Pendiente: {{ actual.etapa }}</span>{% else %}<span class="estado estado-aten">Sin acciones pendientes</span>{% endif %}
+  </div>
+  <ol class="etapas">
+    {% for e in etapas %}
+    <li class="etapa etapa-{{ e.estado }}"{% if e.estado == 'actual' %} aria-current="step"{% endif %}>
+      <span class="etapa-marca" aria-hidden="true">{% if e.estado == 'hecho' %}✓{% elif e.estado == 'no_aplica' %}–{% else %}{{ loop.index }}{% endif %}</span>
+      <div class="etapa-texto">
+        <strong>{{ e.etapa }}</strong>
+        <span class="etapa-detalle">{{ e.detalle }}</span>
+        <span class="etapa-quien">{{ e.quien }} · {{ e.accion }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  <p class="panel-nota">El laboratorio registra valores y no diagnostica; el diagnóstico lo confirma o descarta el médico tratante. La derivación se cierra cuando el endocrinólogo la marca como atendida o la rechaza; el seguimiento del paciente no tiene todavía un estado propio de «alta» o «en control».</p>
+</section>
+
+{% if puede_flujo %}
+<div class="card" style="margin-bottom:20px;">
+  <h3 class="section-title">1. Sospecha clínica (médico de cabecera)</h3>
+  {% if puede.clinico %}<form method="post" action="/seguimiento-diabetes/{{ paciente.id_paciente }}/sospecha" class="crud-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if tamizaje %}<input type="hidden" name="id_tamizaje" value="{{ tamizaje.id_tamizaje }}">{% endif %}
+    <div class="form-group-inline" style="flex:2;">
+      <label>Motivo / hallazgos</label>
+      <input type="text" name="motivo" placeholder="Glucosa elevada en control, poliuria, polidipsia…">
+    </div>
+    {% if not tamizaje %}
+    <div class="form-group-inline">
+      <label>Glucosa (opcional)</label>
+      <input type="number" name="glucosa" min="0" placeholder="mg/dL">
+    </div>
+    <div class="form-group-inline">
+      <label>HbA1c (opcional)</label>
+      <input type="number" name="hba1c" step="0.1" min="0" placeholder="%">
+    </div>
+    {% endif %}
+    <button type="submit" class="btn-primary">Marcar sospecha de diabetes</button>
+  </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+</div>
+
+<div class="card" style="margin-bottom:20px;">
+  <h3 class="section-title">2. Orden de laboratorio</h3>
+  {% if puede.clinico %}<form method="post" action="/seguimiento-diabetes/{{ paciente.id_paciente }}/orden-lab"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p style="font-size:13px;color:var(--color-text-dim);margin-bottom:12px;">El laboratorio registra valores; no emite diagnóstico.</p>
+    <label style="display:block;margin-bottom:8px;"><input type="checkbox" name="examenes" value="GLU" checked> Glucosa en ayunas</label>
+    <label style="display:block;margin-bottom:8px;"><input type="checkbox" name="examenes" value="HBA1C" checked> HbA1c</label>
+    <label style="display:block;margin-bottom:12px;"><input type="checkbox" name="examenes" value="OGTT" checked> Curva de tolerancia a la glucosa (2h)</label>
+    <div class="form-group-inline" style="flex:2;">
+      <label>Indicaciones</label>
+      <input type="text" name="indicaciones" value="Panel confirmatorio diabetes mellitus">
+    </div>
+    <button type="submit" class="btn-primary" style="margin-top:12px;">Generar orden de laboratorio</button>
+  </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+</div>
+{% endif %}
+
+<div class="card" style="margin-bottom:20px;">
+  <h3 class="section-title">3. Resultados de laboratorio (interpretación médica)</h3>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr><th>Orden</th><th>Examen</th><th>Valor</th><th>Interpretación</th><th>Fecha</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for r in resultados %}
+        <tr>
+          <td>{{ r.numero_orden }}</td>
+          <td>{{ r.nombre_examen }} ({{ r.codigo_examen }})</td>
+          <td>{% if r.valor is not none %}{{ r.valor }}{% if r.unidad %} {{ r.unidad }}{% endif %}{% else %}<em>Pendiente</em>{% endif %}</td>
+          <td><span class="badge badge-{{ r.badge_class }}">{{ r.badge_label }}</span></td>
+          <td>{{ r.fecha_resultado or r.fecha_orden }}</td>
+          <td><a href="/laboratorio/orden/{{ r.id_orden }}" class="btn-small btn-edit">{% if puede.clinico %}Ver / cargar{% else %}Ver{% endif %}</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" style="text-align:center;color:var(--color-text-dim);">Sin órdenes de laboratorio.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if puede_flujo %}
+<div class="card" style="margin-bottom:20px;">
+  <h3 class="section-title">4. Decisión diagnóstica (médico tratante)</h3>
+  {% if puede.clinico %}<form method="post" action="/seguimiento-diabetes/{{ paciente.id_paciente }}/diagnostico" class="crud-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group-inline">
+      <label>Estado</label>
+      <select name="estado_diagnostico" required>
+        {% for e in estados_diagnostico %}
+        <option value="{{ e }}">{{ e }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-group-inline" style="flex:2;">
+      <label>Descripción / notas clínicas</label>
+      <input type="text" name="descripcion" placeholder="Ej: Diabetes mellitus tipo 2 confirmada por HbA1c 7.2%">
+    </div>
+    {% if diagnosticos %}
+    <div class="form-group-inline">
+      <label>Actualizar diagnóstico #</label>
+      <select name="id_diagnostico">
+        <option value="">— Crear nuevo —</option>
+        {% for d in diagnosticos %}
+        <option value="{{ d[0] }}">#{{ d[0] }} — {{ d[2] or 'SIN ESTADO' }} ({{ d[1] }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+      <input type="checkbox" name="visible_paciente"> Visible en portal del paciente
+    </label>
+    <button type="submit" class="btn-primary">Registrar decisión</button>
+  </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+</div>
+
+{% endif %}
+
+{% if puede_derivar %}
+<div class="card" style="margin-bottom:20px;">
+  <h3 class="section-title dc-heading-icon"><i data-lucide="share-2" class="dc-icon-inline"></i> 5. Derivación a endocrinología</h3>
+  {% if tamizaje or diagnostico_ref %}
+  <p style="font-size:13px;color:var(--color-text-dim);margin:0 0 12px;">
+    Referencia automática:
+    {% if tamizaje %}Tamizaje #{{ tamizaje.id_tamizaje }} ({{ tamizaje.estado_flujo }}){% endif %}
+    {% if diagnostico_ref %} · Diagnóstico #{{ diagnostico_ref[0] }} — {{ diagnostico_ref[2] or 'sin estado' }}{% endif %}
+  </p>
+  {% endif %}
+  {% if puede.clinico %}<form method="post" action="/seguimiento-diabetes/{{ paciente.id_paciente }}/derivar" class="crud-form"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="form-group-inline" style="flex:2;">
+      <label>Motivo clínico</label>
+      <input type="text" name="motivo" required placeholder="Manejo de insulinización, DM tipo 1, caso complejo…">
+    </div>
+    <div class="form-group-inline">
+      <label>Endocrinólogo (misma clínica)</label>
+      <select name="id_medico_destino" required>
+        <option value="">— Seleccione —</option>
+        {% for e in endocrinos %}
+        <option value="{{ e[0] }}">{{ e[1] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+      <input type="checkbox" name="visible_paciente"> Notificar al paciente en su portal
+    </label>
+    <button type="submit" class="btn-primary">Crear derivación</button>
+  </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h3 class="section-title">Historial diagnóstico y derivaciones</h3>
+  <div class="table-wrapper" style="margin-bottom:16px;">
+    <table>
+      <thead><tr><th>Fecha</th><th>Estado</th><th>Descripción</th><th>Médico</th><th>Portal</th></tr></thead>
+      <tbody>
+        {% for d in diagnosticos %}
+        <tr>
+          <td>{{ d[1] }}</td>
+          <td><span class="badge badge-activo">{{ d[2] or '—' }}</span></td>
+          <td>{{ d[3] or '—' }}</td>
+          <td>{{ d[4] or '—' }}</td>
+          <td>{{ 'Sí' if d[5] else 'No' }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--color-text-dim);">Sin diagnósticos en el flujo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="table-wrapper">
+    <table>
+      <thead><tr><th>Fecha</th><th>Origen</th><th>Destino</th><th>Motivo</th><th>Estado</th></tr></thead>
+      <tbody>
+        {% for d in derivaciones %}
+        <tr>
+          <td>{{ d[7] }}</td>
+          <td>{{ d[4] or '—' }}</td>
+          <td>{{ d[5] or 'Por asignar' }}</td>
+          <td>{{ d[6] }}</td>
+          <td>{{ d[8] }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" style="text-align:center;color:var(--color-text-dim);">Sin derivaciones.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

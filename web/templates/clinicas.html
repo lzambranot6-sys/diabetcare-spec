@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% block title %}Instituciones — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="building-2" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Instituciones</h1>
+    <p class="page-subtitle">Clínicas y organizaciones que atienden pacientes. Los consultorios privados de médicos independientes se listan aparte.</p>
+  </div>
+  <div class="page-header-actions">
+    <button type="button" class="btn-primary" onclick="nuevaInstitucion()"><i data-lucide="plus" class="dc-icon-sm"></i> Nueva institución</button>
+  </div>
+</header>
+
+{% include "_relacion_espacios.html" %}
+
+<section class="panel" id="instituciones" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="building-2" class="dc-icon-sm"></i> Instituciones <span class="contador">{{ grupos.institucion|length }}</span></h2></div>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Nombre</th><th>Ubicación</th><th>Médicos afiliados</th><th>Sucursales</th><th>Pacientes</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for c in grupos.institucion %}
+      <tr>
+        <td data-label="Nombre"><strong>{{ c.nombre }}</strong></td>
+        <td data-label="Ubicación">{{ c.ubicacion }}</td>
+        <td data-label="Médicos">{{ c.medicos }}</td>
+        <td data-label="Sucursales">{{ c.sucursales }}</td>
+        <td data-label="Pacientes">{{ c.pacientes|celda }}</td>
+        <td class="acciones"><div class="acciones-fila">
+          <button type="button" class="btn-action" onclick='editarInstitucion({{ {"id": c.id, "nombre": c.nombre, "ciudad": c.ciudad}|tojson }}, "{{ gestion_huella(c.nombre, c.ciudad) }}")'><i data-lucide="pencil" class="dc-icon-sm"></i> Editar</button>
+          <form method="post" action="/clinicas/eliminar/{{ c.id }}" onsubmit="return confirm('¿Eliminar «{{ c.nombre }}»? Solo se permite si no tiene pacientes, médicos, usuarios, citas ni suscripciones.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger">Eliminar</button>
+          </form>
+        </div></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6"><div class="vacio"><i data-lucide="building-2"></i><strong>Aún no hay instituciones</strong><span>Usa «Nueva institución».</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% if grupos.por_clasificar %}
+<section class="panel" id="por-clasificar" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="circle-help" class="dc-icon-sm"></i> Pendientes de clasificar <span class="contador">{{ grupos.por_clasificar|length }}</span></h2></div>
+  <p class="panel-nota"><strong>Requiere tu decisión.</strong> Estos registros están guardados como institución, pero su nombre o su ciudad («Online», el valor que ponía el registro antiguo) indican que son el consultorio privado de un médico. Mientras no se decida, no se ofrecen a otros médicos para afiliarse ni para asignar personal. No se ha cambiado ningún dato.</p>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Nombre</th><th>Ubicación</th><th>Médicos con acceso</th><th>Pacientes</th></tr></thead>
+    <tbody>
+    {% for c in grupos.por_clasificar %}
+      <tr>
+        <td data-label="Nombre"><strong>{{ c.nombre }}</strong></td>
+        <td data-label="Ubicación">{{ c.ubicacion }}</td>
+        <td data-label="Médicos">{{ c.medicos }}</td>
+        <td data-label="Pacientes">{{ c.pacientes|celda }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% if modelo %}
+<section class="panel" id="consultorios" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="user-round" class="dc-icon-sm"></i> Consultorios independientes <span class="contador">{{ grupos.consultorio|length }}</span></h2></div>
+  <p class="panel-nota">Espacio privado de cada médico que trabaja por su cuenta. Se crean al registrarse el médico y solo los usa su titular; por eso no se editan ni se eliminan desde aquí.</p>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Consultorio</th><th>Médico titular</th><th>Ubicación</th><th>Pacientes</th></tr></thead>
+    <tbody>
+    {% for c in grupos.consultorio %}
+      <tr>
+        <td data-label="Consultorio"><strong>{{ c.nombre }}</strong></td>
+        <td data-label="Titular">{{ c.titular or '—' }}</td>
+        <td data-label="Ubicación">{{ c.ubicacion }}</td>
+        <td data-label="Pacientes">{{ c.pacientes|celda }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4"><div class="vacio"><strong>No hay médicos independientes registrados</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<div class="modal-overlay" id="modal-institucion" role="dialog" aria-modal="true" aria-labelledby="titulo-institucion">
+  <div class="modal-box">
+    <h3 id="titulo-institucion">Nueva institución</h3>
+    <form method="post" id="form-institucion" action="/clinicas/crear" class="form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="">
+      <div class="form-grid">
+        <div class="campo campo-ancho"><label for="inst-nombre">Nombre <span class="obligatorio" aria-hidden="true">*</span></label><input type="text" id="inst-nombre" name="nombre" maxlength="150" required></div>
+        <div class="campo campo-ancho"><label for="inst-ciudad">Ciudad de la sede principal <span class="obligatorio" aria-hidden="true">*</span></label><input type="text" id="inst-ciudad" name="ciudad" maxlength="100" required placeholder="p. ej. Guayaquil"><small class="texto-suave">Las sedes físicas (sucursales) se registran en Infraestructura.</small></div>
+      </div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="cerrarModal('modal-institucion')">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+function nuevaInstitucion() {
+  var f = document.getElementById('form-institucion'); f.reset(); f.action = '/clinicas/crear'; f.version.value = '';
+  document.getElementById('titulo-institucion').textContent = 'Nueva institución';
+  abrirModal('modal-institucion'); f.nombre.focus();
+}
+function editarInstitucion(c, version) {
+  var f = document.getElementById('form-institucion'); f.reset(); f.action = '/clinicas/editar/' + c.id;
+  f.nombre.value = c.nombre; f.ciudad.value = c.ciudad; f.version.value = version;
+  document.getElementById('titulo-institucion').textContent = 'Editar ' + c.nombre;
+  abrirModal('modal-institucion'); f.nombre.focus();
+}
+</script>
+{% endblock %}

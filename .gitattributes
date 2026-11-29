@@ -1,0 +1,4 @@
+# Los hooks de git se ejecutan con sh: deben tener fin de línea LF siempre,
+# aunque core.autocrlf=true (Windows) convierta el resto a CRLF.
+.githooks/* text eol=lf
+*.sh        text eol=lf

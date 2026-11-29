@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+
+{% block title %}Mi salud — DiabetCare{% endblock %}
+
+{% block content %}
+
+
+
+<div class="page-header">
+
+  <div>
+
+    <h1 class="page-title">Hola, {{ current_user.nombre }}</h1>
+
+    <p class="page-subtitle">Tu portal de paciente — citas, diagnósticos y recetas</p>
+
+  </div>
+
+</div>
+
+
+
+
+
+
+{% if sin_expediente %}
+<div class="card" style="padding:18px 20px;">
+  <h2 class="section-heading" style="margin-top:0;">Tu cuenta aún no está vinculada a un expediente</h2>
+  <p style="color:var(--color-text-dim);">
+    Para ver tus citas, diagnósticos y recetas necesitamos vincular tu usuario con tu
+    expediente clínico. Pide tu <strong>código de paciente</strong> (ej. PAC-0001) en
+    recepción de tu clínica y solicita que lo asocien a tu cuenta.
+  </p>
+</div>
+{% else %}
+<div class="portal-welcome-notif" role="alert">
+
+  <div class="portal-welcome-notif-icon"><i data-lucide="bell-ring"></i></div>
+
+  <div class="portal-welcome-notif-body">
+
+    <p class="portal-welcome-notif-title">¡Bienvenido de nuevo, {{ current_user.nombre }}!</p>
+
+    {% if cita_destacada and cita_tipo == 'proxima' %}
+
+    <p class="portal-welcome-notif-text">
+
+      No olvides tu <strong>próxima cita</strong>: {{ cita_destacada[0]|fecha }} con {{ cita_destacada[1] or 'tu médico' }}.
+
+      {% if cita_destacada[3] %}
+
+      <span class="badge {% if cita_destacada[4]=='CONF' %}badge-activo{% elif cita_destacada[4]=='CANC' or cita_destacada[4]=='NOAS' %}badge-inactivo{% else %}badge-rol{% endif %}">{{ cita_destacada[3] }}</span>
+
+      {% endif %}
+
+    </p>
+
+    {% if cita_destacada[2] or cita_destacada[5] %}
+
+    <p class="portal-welcome-notif-meta">{{ cita_destacada[2] or '' }}{% if cita_destacada[5] %} · {{ cita_destacada[5] }}{% endif %}</p>
+
+    {% endif %}
+
+    {% elif cita_destacada and cita_tipo == 'ultima' %}
+
+    <p class="portal-welcome-notif-text">
+
+      Tu <strong>última cita</strong> fue el {{ cita_destacada[0]|fecha }} con {{ cita_destacada[1] or 'tu médico' }}.
+
+      {% if cita_destacada[3] %}
+
+      <span class="badge {% if cita_destacada[4]=='CONF' %}badge-activo{% elif cita_destacada[4]=='CANC' or cita_destacada[4]=='NOAS' %}badge-inactivo{% else %}badge-rol{% endif %}">{{ cita_destacada[3] }}</span>
+
+      {% endif %}
+
+    </p>
+
+    {% else %}
+
+    <p class="portal-welcome-notif-text">
+
+      Por ahora no tienes citas programadas. Cuando tu clínica agende una, te avisaremos aquí.
+
+    </p>
+
+    {% endif %}
+
+    <div class="portal-welcome-notif-actions">
+
+      <a href="/mi-salud/citas" class="btn-primary btn-small">Ver mis citas</a>
+
+    </div>
+
+  </div>
+
+</div>
+
+
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:15px; margin-bottom:22px;">
+
+  <div class="metric-card">
+
+    <div class="metric-value" style="font-size:26px;">{{ resumen.citas }}</div>
+
+    <div class="metric-label">Citas</div>
+
+  </div>
+
+  <div class="metric-card">
+
+    <div class="metric-value" style="font-size:26px;">{{ resumen.diagnosticos }}</div>
+
+    <div class="metric-label">Diagnósticos</div>
+
+  </div>
+
+  <div class="metric-card">
+
+    <div class="metric-value" style="font-size:26px;">{{ resumen.recetas }}</div>
+
+    <div class="metric-label">Recetas</div>
+
+  </div>
+
+  <a href="/mi-salud/notificaciones" class="metric-card" style="text-decoration:none;">
+
+    <div class="metric-value" style="font-size:26px;">{{ notif_count }}</div>
+
+    <div class="metric-label">Sin leer</div>
+
+  </a>
+
+</div>
+
+
+
+<h2 class="section-heading">Accesos</h2>
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:14px;">
+
+  <a href="/mi-salud/citas" class="quick-card">
+
+    <span class="quick-card-icon"><i data-lucide="calendar"></i></span>
+
+    <span>Mis citas</span>
+
+    <span class="quick-card-desc">Consulta tu agenda</span>
+
+  </a>
+
+  <a href="/mi-salud/diagnosticos" class="quick-card">
+
+    <span class="quick-card-icon"><i data-lucide="stethoscope"></i></span>
+
+    <span>Diagnósticos</span>
+
+    <span class="quick-card-desc">Publicados por tu médico</span>
+
+  </a>
+
+  <a href="/mi-salud/recetas" class="quick-card">
+
+    <span class="quick-card-icon"><i data-lucide="pill"></i></span>
+
+    <span>Recetas</span>
+
+    <span class="quick-card-desc">Indicaciones y dosis</span>
+
+  </a>
+
+  <a href="/mi-salud/derivaciones" class="quick-card">
+
+    <span class="quick-card-icon"><i data-lucide="share-2"></i></span>
+
+    <span>Derivaciones</span>
+
+    <span class="quick-card-desc">Referencias a especialistas</span>
+
+  </a>
+
+  <a href="/mi-salud/notificaciones" class="quick-card">
+
+    <span class="quick-card-icon"><i data-lucide="bell"></i></span>
+
+    <span>Notificaciones</span>
+
+    <span class="quick-card-desc">Avisos de tu clínica</span>
+
+  </a>
+
+</div>
+
+
+
+{% endif %}
+
+{% endblock %}
+
+

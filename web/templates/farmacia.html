@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Farmacia — DiabetCare{% endblock %}
+{% block content %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:25px;">
+  <div>
+    <h1 style="color:var(--color-primary); font-size:28px;">Farmacia / Tratamiento</h1>
+    <p style="color:var(--color-text-muted); font-size:14px; margin-top:5px;">Prescripciones, recetas e inventario</p>
+  </div>
+  <a href="/" class="btn-volver">← Volver</a>
+</div>
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:15px; margin-bottom:25px;">
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.prescripciones }}</div>
+    <div class="metric-label">Prescripciones</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.recetas }}</div>
+    <div class="metric-label">Recetas</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.alertas }}</div>
+    <div class="metric-label">Alertas clínicas</div>
+  </div>
+</div>
+
+<h2 class="section-title">Prescripciones recientes</h2>
+<div class="table-wrapper" style="margin-bottom:30px;">
+  <table>
+    <thead>
+      <tr>
+        <th>Paciente</th>
+        <th>Medicamento</th>
+        <th>Dosis</th>
+        <th>Frecuencia</th>
+        <th>Médico</th>
+        <th>Estado</th>
+        <th>Receta</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r[0] }} {{ r[1] }}</td>
+        <td>{{ r[2] }}</td>
+        <td>{{ r[3] }}</td>
+        <td>{{ r[4] }}</td>
+        <td>{{ r[5] or '—' }}</td>
+        <td>{{ r[6] }}</td>
+        <td>{{ r[7] or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" style="text-align:center;color:var(--color-text-muted);">Sin prescripciones.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="section-title">Inventario (muestra)</h2>
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr><th>Clínica</th><th>Medicamento</th><th>Lote</th><th>Stock</th><th>Mínimo</th><th>Vence</th></tr>
+    </thead>
+    <tbody>
+      {% for i in inventario %}
+      <tr>
+        <td>{{ i[0] }}</td>
+        <td>{{ i[1] }}</td>
+        <td>{{ i[2] }}</td>
+        <td>{{ i[3] }}</td>
+        <td>{{ i[4] }}</td>
+        <td>{{ i[5] }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

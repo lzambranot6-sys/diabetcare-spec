@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Diagnósticos — Mi salud{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Mis diagnósticos</h1>
+    <p class="page-subtitle">Solo ves lo que tu médico publicó en el portal</p>
+  </div>
+  <a href="/mi-salud" class="btn-volver">← Mi salud</a>
+</div>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Tipo</th>
+        <th>CIE-10</th>
+        <th>Descripción</th>
+        <th>Médico</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for d in rows %}
+      <tr>
+        <td>{{ d[0]|fecha(false) }}</td>
+        <td>{{ d[1] or '—' }}</td>
+        <td>{{ d[2] or '—' }}</td>
+        <td>{{ d[3] or '—' }}</td>
+        <td>{{ d[4] or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="5" style="color:var(--color-text-dim);">
+          Aún no hay diagnósticos publicados. Cuando tu médico los libere, aparecerán aquí.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

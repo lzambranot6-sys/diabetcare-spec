@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Historias Clínicas — DiabetCare S.A.{% endblock %}
+{% block content %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:25px;">
+  <div>
+    <h1 style="color:var(--color-primary); font-size:28px;">Historias Clínicas</h1>
+    <p style="color:var(--color-text-muted); font-size:14px; margin-top:5px;">
+      Núcleo hospitalario — pacientes e historias clínicas
+    </p>
+  </div>
+  <a href="/" class="btn-volver">← Volver</a>
+</div>
+
+<form method="get" class="filter-form" action="/historias">
+  <label>Buscar</label>
+  <input type="text" name="q" value="{{ q }}" placeholder="Código, nombre o documento"
+         style="padding:8px 12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text); min-width:220px;">
+  <label>Clínica</label>
+  <select name="id_clinica">
+    <option value="">Todas</option>
+    {% for c in clinicas %}
+    <option value="{{ c[0] }}" {% if id_clinica == c[0]|string %}selected{% endif %}>{{ c[1] }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Filtrar</button>
+</form>
+
+<p class="total-records">Total: {{ (total)|celda }} pacientes — Página {{ page }} de {{ total_pages }}</p>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Paciente</th>
+        <th>Género</th>
+        <th>Ubicación</th>
+        <th>Clínica</th>
+        <th>Historia</th>
+        <th>Semilla</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.codigo }}</td>
+        <td>{{ r.nombres }} {{ r.apellidos }}</td>
+        <td>{{ r.genero or '—' }}</td>
+        <td>{{ r.ubicacion or '—' }}</td>
+        <td>{{ r.clinica or '—' }}</td>
+        <td>{{ r.historia or '—' }}</td>
+        <td>{{ 'Sí' if r.origen_tamizaje else 'No' }}</td>
+        <td><a class="btn-small btn-edit" href="/historias/{{ r.id }}">Ver</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center;color:var(--color-text-muted);">Sin resultados.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if total_pages > 1 %}
+<div class="pagination" style="margin-top:20px;">
+  {% if page > 1 %}
+  <a href="?page={{ page-1 }}&q={{ q }}&id_clinica={{ id_clinica }}">Anterior</a>
+  {% endif %}
+  <span class="pagination-info">Página {{ page }} de {{ total_pages }}</span>
+  {% if page < total_pages %}
+  <a href="?page={{ page+1 }}&q={{ q }}&id_clinica={{ id_clinica }}">Siguiente</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

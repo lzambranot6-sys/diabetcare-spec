@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Seguros y facturas — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="shield-check" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Seguros y facturas</h1>
+    <p class="page-subtitle">Coberturas de las aseguradoras, facturas emitidas y pagos registrados. Cada cambio de estado queda en la auditoría.</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="/seguros/facturas/plantilla-xml" class="btn-ghost"><i data-lucide="file-down" class="dc-icon-sm"></i> Plantilla de ejemplo</a>
+    <button type="button" class="btn-primary" onclick="abrirModal('modal-xml')"><i data-lucide="upload" class="dc-icon-sm"></i> Cargar facturas XML</button>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de facturación">
+  <a class="kpi kpi-enlace" href="#facturas"><span class="kpi-valor">{{ stats.facturas|celda }}</span><span class="kpi-etiqueta">Facturas</span></a>
+  <a class="kpi kpi-enlace kpi-acento" href="#facturas"><span class="kpi-valor">{{ stats.pendientes|celda }}</span><span class="kpi-etiqueta">Pendientes de cobro</span></a>
+  <a class="kpi kpi-enlace" href="#pagos"><span class="kpi-valor">{{ stats.pagos|celda }}</span><span class="kpi-etiqueta">Pagos registrados</span></a>
+  <a class="kpi kpi-enlace" href="#coberturas"><span class="kpi-valor">{{ stats.aseguradoras }}</span><span class="kpi-etiqueta">Aseguradoras</span><span class="kpi-pista">{{ stats.polizas|celda }} pólizas</span></a>
+</section>
+
+{% if resultado_carga %}
+<section class="panel" id="resultado-carga" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="clipboard-check" class="dc-icon-sm"></i> Resultado de la última carga</h2></div>
+  <div class="panel-body resultado-carga">
+    <p><strong>{{ resultado_carga.n_importadas }}</strong> importada(s) · <strong>{{ resultado_carga.n_omitidas }}</strong> omitida(s) · <strong>{{ resultado_carga.n_errores }}</strong> con error · <strong>{{ resultado_carga.n_pacientes }}</strong> paciente(s) mínimo(s) creado(s).</p>
+    {% if resultado_carga.omitidas %}<details><summary>Omitidas ({{ resultado_carga.n_omitidas }})</summary><ul>{% for n, m in resultado_carga.omitidas %}<li><strong>{{ n }}</strong>: {{ m }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if resultado_carga.errores %}<details open><summary>Con error ({{ resultado_carga.n_errores }})</summary><ul>{% for n, m in resultado_carga.errores %}<li><strong>{{ n }}</strong>: {{ m }}</li>{% endfor %}</ul></details>{% endif %}
+    {% if resultado_carga.pacientes %}<details><summary>Pacientes mínimos creados ({{ resultado_carga.n_pacientes }})</summary><p class="texto-suave">Solo con nombre, identificación e institución. Complétalos en Pacientes.</p><ul>{% for c, n in resultado_carga.pacientes %}<li>{{ c }} · {{ n }}</li>{% endfor %}</ul></details>{% endif %}
+  </div>
+</section>
+{% endif %}
+
+<details class="nota">
+  <summary><i data-lucide="info" class="dc-icon-sm"></i><span><strong>Estados de una factura.</strong> <span class="estado estado-noas">Pendiente</span> aún no se cobra; <span class="estado estado-aten">Pagada</span> tiene el cobro registrado. <u>Ver más</u></span></summary>
+  <p>«Registrar pago» la marca como pagada y anota el pago por su total si no había ninguno. «Volver a pendiente» corrige un error: el pago anotado no se borra, queda en el historial de pagos. Las facturas no se editan ni se eliminan: un comprobante emitido se corrige con otro documento (nota de crédito), fuera de esta pantalla.</p>
+</details>
+
+<section class="panel" id="facturas" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="receipt" class="dc-icon-sm"></i> Facturas recientes <span class="contador">{{ facturas|length }}</span></h2></div>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Factura</th><th>Paciente</th><th>Institución</th><th>Emisión</th><th>Total</th><th>Estado</th><th><span class="sr-only">Acción</span></th></tr></thead>
+    <tbody>
+    {% for r in facturas %}
+      <tr>
+        <td class="nowrap" data-label="Factura"><strong>{{ r[1] }}</strong>{% if r[4] %}<br><small class="texto-suave">Póliza {{ r[4] }}</small>{% endif %}</td>
+        <td data-label="Paciente">{{ r[2] }} {{ r[3] }}</td>
+        <td data-label="Institución">{{ r[9] or '—' }}</td>
+        <td class="nowrap" data-label="Emisión">{{ r[5]|fecha }}</td>
+        <td class="nowrap" data-label="Total">${{ '%.2f'|format(r[6]) }}</td>
+        <td data-label="Estado">
+          {% if r[7] == 'pagada' %}<span class="estado estado-aten">Pagada</span>
+          {% else %}<span class="estado estado-noas">Pendiente</span>{% if r[8] %}<br><small class="texto-suave">Tiene un pago anotado</small>{% endif %}{% endif %}
+        </td>
+        <td class="acciones">
+          <form method="post" action="/seguros/factura/{{ r[0] }}/estado"{% if r[7] == 'pagada' %} onsubmit="return confirm('¿Volver la factura {{ r[1] }} a pendiente? El pago anotado se conserva en el historial.');"{% endif %}><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if r[7] == 'pagada' %}
+            <button type="submit" name="estado" value="pendiente" class="btn-action" title="Corregir: volver a pendiente"><i data-lucide="undo-2" class="dc-icon-sm"></i> Volver a pendiente</button>
+            {% else %}
+            <button type="submit" name="estado" value="pagada" class="btn-action btn-action-ok" title="Marcar como pagada"><i data-lucide="circle-dollar-sign" class="dc-icon-sm"></i> Registrar pago</button>
+            {% endif %}
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7"><div class="vacio"><i data-lucide="receipt"></i><strong>Aún no hay facturas</strong><span>Puedes cargarlas desde un archivo XML.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel" id="pagos" style="margin-bottom:20px;">
+  <div class="panel-head"><h2><i data-lucide="wallet" class="dc-icon-sm"></i> Pagos registrados</h2></div>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Factura</th><th>Fecha</th><th>Monto</th><th>Método</th><th>Referencia</th></tr></thead>
+    <tbody>
+    {% for r in pagos %}
+      <tr>
+        <td data-label="Factura"><strong>{{ r[0] }}</strong></td>
+        <td class="nowrap" data-label="Fecha">{{ r[1]|fecha }}</td>
+        <td class="nowrap" data-label="Monto">${{ '%.2f'|format(r[2]) }}</td>
+        <td data-label="Método">{{ {'manual': 'Registro manual', 'sri-xml': 'Carga XML', 'carga-xml': 'Carga XML'}.get(r[3], r[3]) }}</td>
+        <td data-label="Referencia"><small>{{ r[4] or '—' }}</small></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="vacio"><strong>Aún no hay pagos registrados</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel" id="coberturas">
+  <div class="panel-head"><h2><i data-lucide="shield-check" class="dc-icon-sm"></i> Aseguradoras y coberturas</h2></div>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Aseguradora</th><th>Cobertura</th><th>Porcentaje</th><th>Teléfono</th></tr></thead>
+    <tbody>
+    {% for r in coberturas %}
+      <tr><td data-label="Aseguradora"><strong>{{ r[0] }}</strong></td><td data-label="Cobertura">{{ r[1] }}</td><td data-label="Porcentaje">{{ r[2] }} %</td><td data-label="Teléfono">{{ r[3] or '—' }}</td></tr>
+    {% else %}
+      <tr><td colspan="4"><div class="vacio"><strong>Aún no hay aseguradoras registradas</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<div class="modal-overlay" id="modal-xml" role="dialog" aria-modal="true" aria-labelledby="titulo-xml">
+  <div class="modal-box">
+    <h3 id="titulo-xml">Cargar facturas desde XML</h3>
+    <p class="texto-suave" style="font-size:13.5px;">Primero verás una <strong>revisión</strong> con lo que se importaría, lo que se omitiría y los pacientes mínimos que se crearían. Nada se guarda hasta que confirmes.</p>
+    <ul class="texto-suave lista-compacta">
+      <li>Formato: factura electrónica de Ecuador (<code>infoTributaria</code> / <code>infoFactura</code>), el XML de autorización que la contiene, o varias <code>&lt;factura&gt;</code> en un mismo archivo.</li>
+      <li>Hasta 2 MB y 500 facturas por archivo. Las facturas ya registradas se omiten: repetir la carga no duplica nada.</li>
+      <li>Importar <strong>no valida el comprobante ante el SRI</strong> (ni firma ni autorización). La plantilla es solo un ejemplo de estructura.</li>
+    </ul>
+    <form method="post" action="/seguros/facturas/carga-xml" enctype="multipart/form-data" class="form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="campo" style="margin:14px 0;"><label for="archivo-xml">Archivo .xml</label>
+        <input type="file" id="archivo-xml" name="archivo" accept=".xml,application/xml,text/xml" required></div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="cerrarModal('modal-xml')">Cancelar</button>
+        <button type="submit" class="btn-primary">Revisar archivo</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+</script>
+{% endblock %}

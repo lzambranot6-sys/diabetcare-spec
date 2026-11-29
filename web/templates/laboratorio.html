@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Laboratorio — DiabetCare{% endblock %}
+{% block content %}
+
+<div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:25px;">
+  <div>
+    <h1 style="color:var(--color-primary); font-size:28px;">Laboratorio</h1>
+    <p style="color:var(--color-text-muted); font-size:14px; margin-top:5px;">Órdenes y resultados clínicos (PostgreSQL)</p>
+  </div>
+  <a href="/" class="btn-volver">← Volver</a>
+</div>
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:15px; margin-bottom:25px;">
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.ordenes }}</div>
+    <div class="metric-label">Órdenes</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.resultados }}</div>
+    <div class="metric-label">Resultados</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.anormales }}</div>
+    <div class="metric-label">Anormales</div>
+  </div>
+</div>
+
+<form method="get" class="filter-form" action="/laboratorio">
+  <label>Buscar orden / paciente</label>
+  <input type="text" name="q" value="{{ q }}" placeholder="LAB-000001 o PAC-..."
+         style="padding:8px 12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+  <button type="submit">Filtrar</button>
+</form>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Orden</th>
+        <th>Paciente</th>
+        <th>Médico</th>
+        <th>Fecha</th>
+        <th>Prioridad</th>
+        <th>Estado</th>
+        <th>Exámenes</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r[0] }}</td>
+        <td>{{ r[1] }} {{ r[2] }} <span style="color:var(--color-text-muted);">({{ r[3] }})</span></td>
+        <td>{{ r[4] or '—' }}</td>
+        <td>{{ r[5] }}</td>
+        <td>{{ r[6] }}</td>
+        <td>{{ r[7] }}</td>
+        <td>{{ r[8] }}</td>
+        <td><a href="/laboratorio/orden/{{ r[9] }}" class="btn-small btn-edit">Detalle</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" style="text-align:center;color:var(--color-text-muted);">Sin órdenes.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if total_pages > 1 %}
+<div class="pagination" style="margin-top:20px;">
+  {% if page > 1 %}<a href="?page={{ page-1 }}&q={{ q }}">Anterior</a>{% endif %}
+  <span class="pagination-info">Página {{ page }} de {{ total_pages }}</span>
+  {% if page < total_pages %}<a href="?page={{ page+1 }}&q={{ q }}">Siguiente</a>{% endif %}
+</div>
+{% endif %}
+
+{% endblock %}

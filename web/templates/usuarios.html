@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Usuarios — DiabetCare{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">Usuarios</h1>
+    <p class="page-subtitle">Alta, roles y estado de las cuentas del sistema</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="/roles" class="btn-volver">Ir a Roles</a>
+    <button type="button" class="btn-primary btn-small" onclick="abrirModal('modal-crear-usuario')">+ Nuevo usuario</button>
+    <a href="/" class="btn-volver">← Volver</a>
+  </div>
+</div>
+
+
+<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:15px; margin-bottom:22px;">
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.total }}</div>
+    <div class="metric-label">Total usuarios</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.activos }}</div>
+    <div class="metric-label">Activos</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-value" style="font-size:26px;">{{ stats.inactivos }}</div>
+    <div class="metric-label">Inactivos</div>
+  </div>
+</div>
+
+<form method="get" class="filter-form">
+  <div class="form-group" style="margin-bottom:0;">
+    <label>Buscar</label>
+    <input type="text" name="q" value="{{ busqueda }}" placeholder="Usuario o nombre..."
+           style="padding:9px 12px;border-radius:var(--radius-sm);border:1px solid var(--color-border);background-color:var(--color-surface-2);color:var(--color-text);font-size:13px;min-width:220px;">
+  </div>
+  <div class="form-group" style="margin-bottom:0;">
+    <label>Estado</label>
+    <select name="estado">
+      <option value="Todos" {% if filtro_estado == 'Todos' %}selected{% endif %}>Todos</option>
+      <option value="ACTIVO" {% if filtro_estado == 'ACTIVO' %}selected{% endif %}>Activos</option>
+      <option value="INACTIVO" {% if filtro_estado == 'INACTIVO' %}selected{% endif %}>Inactivos</option>
+    </select>
+  </div>
+  <button type="submit">Filtrar</button>
+</form>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Usuario</th>
+        <th>Nombre</th>
+        <th>Roles</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for u in usuarios %}
+      <tr>
+        <td><strong>{{ u.username }}</strong></td>
+        <td>{{ u.nombre }}</td>
+        <td>
+          {% for r in roles if r.id in u.roles_ids %}
+          <span class="badge badge-rol">{{ r.nombre }}</span>
+          {% else %}
+          <span style="color:var(--color-text-dim);">sin roles</span>
+          {% endfor %}
+        </td>
+        <td>
+          <span class="badge {{ 'badge-activo' if u.activo else 'badge-inactivo' }}">
+            {{ 'ACTIVO' if u.activo else 'INACTIVO' }}
+          </span>
+        </td>
+        <td style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn-action" onclick="abrirModal('modal-usr-roles-{{ u.id }}')">Roles</button>
+          <button type="button" class="btn-action" onclick="abrirModal('modal-usr-editar-{{ u.id }}')">Editar</button>
+          <form method="post" action="/usuarios/{{ u.id }}/estado" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit"
+                    class="btn-action {{ 'btn-action-danger' if u.activo else 'btn-action-ok' }}"
+                    {% if u.id == current_user.id_usuario %}disabled title="No puedes desactivar tu propia cuenta"{% endif %}>
+              {{ 'Desactivar' if u.activo else 'Activar' }}
+            </button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" style="text-align:center;color:var(--color-text-muted);">No hay usuarios con esos filtros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Crear usuario -->
+<div class="modal-overlay" id="modal-crear-usuario">
+  <div class="modal-box">
+    <h3>Nuevo usuario</h3>
+    <form method="post" action="/usuarios/crear"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label>Usuario *</label>
+        <input type="text" name="username" class="modal-input" required autocomplete="off" placeholder="ej. maria.lopez">
+      </div>
+      <div class="form-group">
+        <label>Contraseña *</label>
+        <input type="password" name="password" class="modal-input" required minlength="6">
+      </div>
+      <div class="form-group">
+        <label>Nombre completo *</label>
+        <input type="text" name="nombre" class="modal-input" required placeholder="María López">
+      </div>
+      <div class="form-group">
+        <label>Roles *</label>
+        <div class="checkbox-list">
+          {% for r in roles if r.estado == 'ACTIVO' %}
+          <label class="checkbox-item">
+            <input type="checkbox" name="roles" value="{{ r.id }}"> {{ r.nombre }}
+            <span style="color:var(--color-text-dim);font-size:11px;">({{ r.codigo }})</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-crear-usuario')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Crear usuario</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% for u in usuarios %}
+<div class="modal-overlay" id="modal-usr-roles-{{ u.id }}">
+  <div class="modal-box">
+    <h3>Roles de {{ u.username }}</h3>
+    <form method="post" action="/usuarios/{{ u.id }}/roles"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="checkbox-list">
+        {% for r in roles if r.estado == 'ACTIVO' %}
+        <label class="checkbox-item">
+          <input type="checkbox" name="roles" value="{{ r.id }}" {% if r.id in u.roles_ids %}checked{% endif %}>
+          {{ r.nombre }}
+        </label>
+        {% endfor %}
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-usr-roles-{{ u.id }}')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-usr-editar-{{ u.id }}">
+  <div class="modal-box">
+    <h3>Editar usuario — {{ u.username }}</h3>
+    <form method="post" action="/usuarios/{{ u.id }}/editar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label>Nombre completo *</label>
+        <input type="text" name="nombre" class="modal-input" required value="{{ u.nombre }}">
+      </div>
+      <div class="form-group">
+        <label>Nueva contraseña</label>
+        <input type="password" name="password" class="modal-input" minlength="6" placeholder="Dejar vacío para no cambiar">
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-usr-editar-{{ u.id }}')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+</script>
+
+{% endblock %}

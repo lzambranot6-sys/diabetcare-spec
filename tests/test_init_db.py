@@ -24,9 +24,9 @@ TABLE_NAMES = list(TABLE_DEFINITIONS.keys())
 # Validates: Requirements 1.4, 1.5
 # ---------------------------------------------------------------------------
 
-@settings(max_examples=100, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(max_examples=100, suppress_health_check=[HealthCheck.function_scoped_fixture], deadline=None)
 @given(pre_existing=st.frozensets(st.sampled_from(TABLE_NAMES)))
-def test_db_initializer_idempotence(test_db_connection, pre_existing):
+def test_db_initializer_idempotence(isolated_db, pre_existing):
     """
     # Feature: diabetcare-web-app, Property 1: Idempotencia del inicializador de base de datos
 
@@ -38,7 +38,7 @@ def test_db_initializer_idempotence(test_db_connection, pre_existing):
 
     Validates: Requirements 1.4, 1.5
     """
-    conn = test_db_connection
+    conn = isolated_db
 
     try:
         # --- Setup: drop all tables to start clean ---

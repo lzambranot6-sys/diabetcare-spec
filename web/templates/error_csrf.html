@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solicitud no válida — DiabetCare S.A.</title>
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('dc-theme');
+        document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="login-page">
+    <div class="login-shell" style="max-width:520px;margin:10vh auto;padding:32px;">
+      <h1 style="margin-top:0;">Solicitud no válida (400)</h1>
+      <p>
+        El formulario caducó o no incluye el código de seguridad (CSRF).
+        Esto suele ocurrir si la página estuvo abierta mucho tiempo o se
+        envió desde otra pestaña o sitio.
+      </p>
+      <p>Vuelve a la página, recárgala y envía el formulario de nuevo.</p>
+      <p><a class="btn-primary" href="{{ volver }}">Volver</a></p>
+    </div>
+  </div>
+</body>
+</html>

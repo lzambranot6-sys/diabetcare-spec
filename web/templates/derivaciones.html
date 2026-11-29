@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Derivaciones — DiabetCare{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title dc-heading-icon">
+      <i data-lucide="share-2" class="dc-icon-inline"></i> Derivaciones a endocrinología
+    </h1>
+    <p class="page-subtitle">
+      {% if vista == 'creadas' %}
+        Referencias que usted ha creado
+      {% elif vista == 'recibidas' %}
+        Referencias recibidas para valoración especializada
+      {% else %}
+        Todas las derivaciones del sistema
+      {% endif %}
+    </p>
+  </div>
+  <a href="/" class="btn-volver">← Volver</a>
+</div>
+
+
+{% if current_user.is_admin or (current_user.is_medico and current_user.id_medico) %}
+<nav class="nav-tabs" style="margin-bottom:20px;display:flex;gap:8px;flex-wrap:wrap;">
+  {% if current_user.is_admin %}
+  <a href="/derivaciones?vista=todas" class="btn-small {% if vista == 'todas' %}btn-primary{% else %}btn-edit{% endif %}">Todas</a>
+  {% endif %}
+  {% if current_user.is_medico and current_user.id_medico %}
+  <a href="/derivaciones?vista=recibidas" class="btn-small {% if vista == 'recibidas' %}btn-primary{% else %}btn-edit{% endif %}">
+    <i data-lucide="inbox" class="dc-icon-inline"></i> Recibidas
+  </a>
+  <a href="/derivaciones?vista=creadas" class="btn-small {% if vista == 'creadas' %}btn-primary{% else %}btn-edit{% endif %}">
+    <i data-lucide="send" class="dc-icon-inline"></i> Creadas
+  </a>
+  {% endif %}
+</nav>
+{% endif %}
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Paciente</th>
+        <th>Médico origen</th>
+        <th>Endocrinólogo</th>
+        <th>Motivo</th>
+        <th>Fecha</th>
+        <th>Estado</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>#{{ r[0] }}</td>
+        <td>{{ r[2] }} {{ r[3] }} <span style="color:var(--color-text-dim);">({{ r[1] }})</span></td>
+        <td>{{ r[4] or '—' }}</td>
+        <td>{{ r[5] or 'Por asignar' }}</td>
+        <td>{{ r[6] }}</td>
+        <td>{{ r[7] }}</td>
+        <td>
+          <span class="badge badge-{% if r[8] == 'PENDIENTE' %}warning{% elif r[8] == 'ACEPTADA' %}activo{% elif r[8] == 'ATENDIDA' %}normal{% elif r[8] == 'RECHAZADA' %}danger{% else %}activo{% endif %}">
+            {{ r[8] }}
+          </span>
+        </td>
+        <td class="action-cell" style="min-width:220px;">
+          <a href="/seguimiento-diabetes/{{ r[10] }}" class="btn-small btn-edit">
+            <i data-lucide="folder-open" class="dc-icon-inline"></i> Expediente
+          </a>
+
+          {% if (es_endocrino or current_user.is_admin) and vista != 'creadas' %}
+            {% if r[8] == 'PENDIENTE' %}
+            {% if puede.clinico %}<form method="post" action="/derivaciones/{{ r[0] }}/estado" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="estado" value="ACEPTADA">
+              <input type="hidden" name="vista" value="{{ vista }}">
+              <button type="submit" class="btn-small btn-primary">Aceptar</button>
+            </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+            {% if puede.clinico %}<form method="post" action="/derivaciones/{{ r[0] }}/estado" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="estado" value="RECHAZADA">
+              <input type="hidden" name="vista" value="{{ vista }}">
+              <button type="submit" class="btn-small btn-delete">Rechazar</button>
+            </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+            {% elif r[8] == 'ACEPTADA' %}
+            <details class="valoracion-details" style="margin-top:8px;">
+              <summary class="btn-small btn-primary" style="cursor:pointer;list-style:none;display:inline-block;">
+                Valoración especializada
+              </summary>
+              {% if puede.clinico %}<form method="post" action="/derivaciones/{{ r[0] }}/valoracion" class="crud-form" style="margin-top:10px;padding:12px;background:var(--color-surface-2);border-radius:8px;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="vista" value="{{ vista }}">
+                {% if r[12] %}
+                <p style="font-size:12px;color:var(--color-text-dim);margin:0 0 8px;">
+                  Diagnóstico vinculado #{{ r[12] }}{% if r[11] %} · Tamizaje #{{ r[11] }}{% endif %}
+                </p>
+                {% endif %}
+                <div class="form-group-inline" style="flex:2;">
+                  <label>Valoración clínica</label>
+                  <textarea name="valoracion" rows="3" required placeholder="Hallazgos, plan terapéutico, recomendaciones…"></textarea>
+                </div>
+                <div class="form-group-inline" style="flex:2;">
+                  <label>Diagnóstico confirmado (opcional)</label>
+                  <input type="text" name="descripcion_diag" placeholder="Ej: Diabetes mellitus tipo 2 confirmada">
+                </div>
+                <label style="display:flex;align-items:center;gap:8px;margin:8px 0;">
+                  <input type="checkbox" name="confirmar_diagnostico" checked>
+                  Confirmar diagnóstico (estado CONFIRMADO) y notificar al paciente
+                </label>
+                <button type="submit" class="btn-primary">Registrar valoración y cerrar caso</button>
+              </form>{% else %}<p class="solo-lectura-aviso"><i data-lucide="lock"></i> Solo lectura: esta acción la realiza el médico tratante.</p>{% endif %}
+            </details>
+            {% elif r[8] == 'ATENDIDA' and r[13] %}
+            <p style="font-size:12px;color:var(--color-text-dim);margin:6px 0 0;max-width:200px;">{{ r[13] }}</p>
+            {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8" style="text-align:center;color:var(--color-text-dim);padding:24px;">
+          No hay derivaciones en esta vista.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

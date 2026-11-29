@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+
+{% block title %}Mis citas — DiabetCare{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Mis citas</h1>
+    <p class="page-subtitle">Consulta tu agenda. Confirmar, cancelar o marcar asistencia solo lo hace tu médico o la clínica.</p>
+  </div>
+  <a href="/mi-salud" class="btn-volver">← Mi salud</a>
+</div>
+
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Médico</th>
+        <th>Clínica</th>
+        <th>Motivo</th>
+        <th>Estado</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in citas %}
+      <tr>
+        <td><strong>{{ c[1]|fecha }}</strong></td>
+        <td>{{ c[2] or '—' }}</td>
+        <td>{{ c[3] or '—' }}</td>
+        <td>{{ c[6] or '—' }}</td>
+        <td>
+          <span class="badge {% if c[5]=='CONF' %}badge-activo{% elif c[5]=='CANC' or c[5]=='NOAS' %}badge-inactivo{% else %}badge-rol{% endif %}">
+            {{ c[4] }}
+          </span>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" style="color:var(--color-text-dim);">Aún no tienes citas.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<p style="color:var(--color-text-dim); font-size:13px; margin-top:16px;">
+  Si necesitas cambiar o cancelar una cita, contacta a tu clínica o a tu médico.
+</p>
+
+{% endblock %}

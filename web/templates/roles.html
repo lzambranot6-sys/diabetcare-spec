@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% block title %}Usuarios y Roles — DiabetCare{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-main">
+    <h1 class="page-title">Roles</h1>
+    <p class="page-subtitle">Roles, permisos por módulo y roles de base de datos</p>
+  </div>
+  <div class="page-header-actions">
+    <a href="/usuarios" class="btn-volver">Ir a Usuarios</a>
+    <a href="/" class="btn-volver">← Volver</a>
+  </div>
+</div>
+
+
+<div class="section-header">
+  <h2 class="section-heading">Roles</h2>
+  <button type="button" class="btn-primary btn-small" onclick="abrirModal('modal-crear-rol')">+ Nuevo rol</button>
+</div>
+
+<div class="role-grid">
+  {% for r in roles %}
+  <div class="role-card">
+    <div class="role-card-top">
+      <div class="role-avatar">{{ r.nombre[0]|upper }}</div>
+      <div class="role-card-info">
+        <div class="role-card-name">{{ r.nombre }}</div>
+        <div class="role-card-meta">Código: <code>{{ r.codigo }}</code> · {{ r.n_usuarios }} usuario(s)</div>
+      </div>
+      <span class="badge {{ 'badge-activo' if r.estado == 'ACTIVO' else 'badge-inactivo' }}">{{ r.estado }}</span>
+    </div>
+    <p class="role-card-desc">{{ r.descripcion or 'Sin descripción.' }}</p>
+    <div class="role-card-actions">
+      <button type="button" class="btn-action" onclick="abrirModal('modal-editar-{{ r.id }}')">Editar</button>
+      <button type="button" class="btn-action" onclick="abrirModal('modal-permisos-{{ r.id }}')">Permisos</button>
+      <button type="button" class="btn-action" onclick="abrirModal('modal-rolbd-{{ r.id }}')">Rol de BD</button>
+      <form method="post" action="/roles/{{ r.id }}/estado" style="display:inline;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn-action {{ 'btn-action-danger' if r.estado == 'ACTIVO' else 'btn-action-ok' }}"
+                {% if r.codigo == 'admin' %}disabled title="El rol admin no se puede desactivar"{% endif %}>
+          {{ 'Desactivar' if r.estado == 'ACTIVO' else 'Activar' }}
+        </button>
+      </form>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- ── MODAL: crear rol ── -->
+<div class="modal-overlay" id="modal-crear-rol">
+  <div class="modal-box">
+    <h3>Nuevo rol</h3>
+    <form method="post" action="/roles/crear"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label>Nombre del rol *</label>
+        <input type="text" name="nombre" class="modal-input" required placeholder="Coordinador">
+      </div>
+      <div class="form-group">
+        <label>Descripción</label>
+        <input type="text" name="descripcion" class="modal-input" placeholder="Descripción breve del rol">
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-crear-rol')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Crear</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% for r in roles %}
+<!-- ── MODAL: editar rol {{ r.id }} ── -->
+<div class="modal-overlay" id="modal-editar-{{ r.id }}">
+  <div class="modal-box">
+    <h3>Editar rol</h3>
+    <form method="post" action="/roles/{{ r.id }}/editar"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group">
+        <label>Nombre *</label>
+        <input type="text" name="nombre" class="modal-input" required value="{{ r.nombre }}">
+      </div>
+      <div class="form-group">
+        <label>Descripción</label>
+        <input type="text" name="descripcion" class="modal-input" value="{{ r.descripcion or '' }}">
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-editar-{{ r.id }}')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL: permisos rol {{ r.id }} ── -->
+<div class="modal-overlay" id="modal-permisos-{{ r.id }}">
+  <div class="modal-box modal-wide">
+    <div class="modal-wide-header">
+      <h3>Permisos — {{ r.nombre }}</h3>
+      <button type="button" class="modal-close-btn" onclick="cerrarModal('modal-permisos-{{ r.id }}')">×</button>
+    </div>
+    <form method="post" action="/roles/{{ r.id }}/permisos"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="permisos-grid">
+        {% for m in modulos %}
+        <div class="permiso-modulo-row">
+          <span class="permiso-modulo-nombre">{{ m.nombre }}</span>
+          <div class="permiso-checks">
+            {% for p in permisos_por_modulo.get(m.codigo, []) %}
+            <label class="pp-check pp-{{ p.accion|lower }}">
+              <input type="checkbox" name="permisos" value="{{ p.id }}"
+                     {% if p.id in r.permisos_ids %}checked{% endif %}>
+              <span>{{ p.accion }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="modal-buttons" style="margin-top:20px;">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-permisos-{{ r.id }}')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar permisos</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ── MODAL: rol de BD {{ r.id }} ── -->
+<div class="modal-overlay" id="modal-rolbd-{{ r.id }}">
+  <div class="modal-box">
+    <h3>Rol de base de datos — {{ r.nombre }}</h3>
+    <p style="color:var(--color-text-muted); font-size:12px; margin:6px 0 16px;">
+      Crea o asigna un rol real de PostgreSQL (para acceso directo a la BD,
+      independiente de los permisos de la aplicación) y define su acceso al
+      esquema <code>public</code>.
+    </p>
+    <form method="post" action="/roles/{{ r.id }}/rol_bd"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% set actual = esquema_permiso_por_rolbd.get(r.id_rol_bd, {}) %}
+      <div class="form-group">
+        <label class="checkbox-item"><input type="radio" name="modo" value="existente" checked onclick="document.getElementById('nuevo-rolbd-{{ r.id }}').style.display='none'; document.getElementById('existente-rolbd-{{ r.id }}').style.display='block';"> Usar rol de BD existente</label>
+        <label class="checkbox-item"><input type="radio" name="modo" value="nuevo" onclick="document.getElementById('nuevo-rolbd-{{ r.id }}').style.display='block'; document.getElementById('existente-rolbd-{{ r.id }}').style.display='none';"> Crear nuevo rol de BD</label>
+      </div>
+      <div id="existente-rolbd-{{ r.id }}" class="form-group">
+        <label>Rol de BD</label>
+        <select name="id_rol_bd" class="modal-input">
+          {% for rb in roles_bd %}
+          <option value="{{ rb.id }}" {% if rb.id == r.id_rol_bd %}selected{% endif %}>{{ rb.nombre }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div id="nuevo-rolbd-{{ r.id }}" class="form-group" style="display:none;">
+        <label>Nombre del nuevo rol de BD</label>
+        <input type="text" name="nombre_nuevo_rol_bd" class="modal-input" placeholder="p.ej. solo_lectura">
+        <label style="margin-top:10px;">Descripción</label>
+        <input type="text" name="descripcion_nuevo_rol_bd" class="modal-input">
+      </div>
+      <div class="form-group">
+        <label>Permisos sobre el esquema <code>public</code></label>
+        <div class="checkbox-list">
+          <label class="checkbox-item"><input type="checkbox" name="p_select" {% if actual.get('select') %}checked{% endif %}> SELECT</label>
+          <label class="checkbox-item"><input type="checkbox" name="p_insert" {% if actual.get('insert') %}checked{% endif %}> INSERT</label>
+          <label class="checkbox-item"><input type="checkbox" name="p_update" {% if actual.get('update') %}checked{% endif %}> UPDATE</label>
+          <label class="checkbox-item"><input type="checkbox" name="p_delete" {% if actual.get('delete') %}checked{% endif %}> DELETE</label>
+        </div>
+      </div>
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarModal('modal-rolbd-{{ r.id }}')">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar y aplicar GRANT</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endfor %}
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+</script>
+
+{% endblock %}

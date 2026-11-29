@@ -25,27 +25,16 @@ from init_db import TABLE_DEFINITIONS
 # Module-scoped fixture: ensure diabetes_clinical table exists
 # ---------------------------------------------------------------------------
 
-@pytest.fixture(autouse=True, scope="module")
-def ensure_diabetes_clinical_table():
+@pytest.fixture(autouse=True)
+def ensure_diabetes_clinical_table(isolated_db):
     """
-    Create the diabetes_clinical table if it doesn't already exist.
-    Runs once per module so the property test can always find the table.
+    Create the diabetes_clinical table in the isolated test database
+    (never the real one: these tests TRUNCATE it).
     """
-    from config import DB_CONFIG
-
-    try:
-        conn = psycopg2.connect(**DB_CONFIG)
-    except Exception:
-        # If DB is unavailable, tests will be skipped by test_db_connection fixture
-        return
-
-    try:
-        ddl = TABLE_DEFINITIONS["diabetes_clinical"]
-        with conn.cursor() as cur:
-            cur.execute(ddl)
-        conn.commit()
-    finally:
-        conn.close()
+    ddl = TABLE_DEFINITIONS["diabetes_clinical"]
+    with isolated_db.cursor() as cur:
+        cur.execute(ddl)
+    isolated_db.commit()
 
 
 # ---------------------------------------------------------------------------
@@ -115,7 +104,7 @@ diabetes_st = st.integers(min_value=0, max_value=1)
         max_size=50,
     )
 )
-def test_csv_load_round_trip(test_db_connection, sample_csv_builder, rows):
+def test_csv_load_round_trip(isolated_db, sample_csv_builder, rows):
     """
     Property 2: Round-trip de carga CSV — fidelidad de datos
 
@@ -141,7 +130,7 @@ def test_csv_load_round_trip(test_db_connection, sample_csv_builder, rows):
         output = captured.getvalue()
 
         # 3. Query the DB for all inserted rows
-        conn = test_db_connection
+        conn = isolated_db
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -228,7 +217,7 @@ def test_csv_load_round_trip(test_db_connection, sample_csv_builder, rows):
     finally:
         # Always clean up: truncate diabetes_clinical
         try:
-            conn = test_db_connection
+            conn = isolated_db
             with conn.cursor() as cur:
                 cur.execute("TRUNCATE diabetes_clinical RESTART IDENTITY")
             conn.commit()
@@ -268,7 +257,7 @@ def test_csv_load_round_trip(test_db_connection, sample_csv_builder, rows):
         max_size=30,
     )
 )
-def test_csv_load_idempotence(test_db_connection, sample_csv_builder, rows):
+def test_csv_load_idempotence(isolated_db, sample_csv_builder, rows):
     """
     Property 3: Idempotencia de la carga CSV (truncar antes de insertar)
 
@@ -292,7 +281,7 @@ def test_csv_load_idempotence(test_db_connection, sample_csv_builder, rows):
                 load_csv.main()
 
         # 3. Query COUNT(*) from diabetes_clinical
-        conn = test_db_connection
+        conn = isolated_db
         with conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM diabetes_clinical")
             count = cur.fetchone()[0]
@@ -306,7 +295,7 @@ def test_csv_load_idempotence(test_db_connection, sample_csv_builder, rows):
     finally:
         # 5. Clean up: truncate diabetes_clinical
         try:
-            conn = test_db_connection
+            conn = isolated_db
             with conn.cursor() as cur:
                 cur.execute("TRUNCATE diabetes_clinical RESTART IDENTITY")
             conn.commit()
@@ -348,7 +337,7 @@ def test_csv_load_idempotence(test_db_connection, sample_csv_builder, rows):
     ),
 )
 def test_csv_load_rollback_on_batch_error(
-    test_db_connection, sample_csv_builder, m, new_rows
+    isolated_db, sample_csv_builder, m, new_rows
 ):
     """
     Property 4: Integridad transaccional de la carga CSV
@@ -362,7 +351,7 @@ def test_csv_load_rollback_on_batch_error(
     from unittest.mock import MagicMock, patch
     import load_csv
 
-    conn = test_db_connection
+    conn = isolated_db
 
     try:
         # 1. Start clean

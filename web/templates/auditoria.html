@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Auditoría — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="scroll-text" class="dc-icon-sm"></i> Administración</p>
+    <h1 class="page-title">Auditoría y seguridad</h1>
+    <p class="page-subtitle">Quién entró, desde dónde y qué cambió. Los registros no se pueden editar ni borrar desde la aplicación.</p>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de seguridad">
+  <div class="kpi kpi-acento"><span class="kpi-valor">{{ resumen_sesiones.vigentes|celda }}</span><span class="kpi-etiqueta">Sesiones vigentes</span><span class="kpi-pista">De {{ resumen_sesiones.usuarios_vigentes }} usuario{{ '' if resumen_sesiones.usuarios_vigentes == 1 else 's' }}</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ resumen_sesiones.vencidas|celda }}</span><span class="kpi-etiqueta">Vencidas sin cerrar</span><span class="kpi-pista">Ya no dan acceso</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ stats.fallidos|celda }}</span><span class="kpi-etiqueta">Accesos fallidos</span><span class="kpi-pista">De {{ stats.intentos|celda }} intentos</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ stats.eventos|celda }}</span><span class="kpi-etiqueta">Eventos registrados</span><span class="kpi-pista">{{ stats.eventos_fallidos|celda }} con resultado fallido</span></div>
+</section>
+
+<nav class="filtro-chips segmentos" aria-label="Apartados de auditoría">
+  <a href="?tab=registros" class="chip-filtro{% if tab != 'sesiones' %} is-on{% endif %}"{% if tab != 'sesiones' %} aria-current="page"{% endif %}><i data-lucide="list" class="dc-icon-sm"></i> Eventos</a>
+  <a href="?tab=sesiones" class="chip-filtro{% if tab == 'sesiones' %} is-on{% endif %}"{% if tab == 'sesiones' %} aria-current="page"{% endif %}><i data-lucide="monitor-smartphone" class="dc-icon-sm"></i> Sesiones</a>
+</nav>
+
+{% if tab == 'sesiones' %}
+<details class="nota">
+  <summary><i data-lucide="info" class="dc-icon-sm"></i><span><strong>Cómo leer las sesiones.</strong> Cada inicio de sesión crea una fila que dura {{ 8 }} horas. <u>Ver más</u></span></summary>
+  <p><strong>Vigente</strong>: puede seguir usándose ahora. <strong>Vencida sin cerrar</strong>: pasaron las 8 horas y nadie pulsó «Salir»; ya no da acceso, solo queda como historial. <strong>Cerrada</strong>: el usuario salió o un administrador la cerró (este caso queda en la bitácora como «FORZAR_LOGOUT»). Un mismo usuario tiene varias sesiones cuando entra desde varios navegadores o dispositivos, o cuando una herramienta automática inicia sesión sin salir. Horas en la zona de la base de datos ({{ zona_sesiones }}).</p>
+</details>
+
+<nav class="filtro-chips" aria-label="Filtrar sesiones por estado">
+  {% for clave, nombre, n in [('vigente', 'Vigentes', resumen_sesiones.vigentes), ('vencida', 'Vencidas sin cerrar', resumen_sesiones.vencidas), ('cerrada', 'Cerradas', resumen_sesiones.cerradas), ('todas', 'Todas', resumen_sesiones.total)] %}
+  <a href="?tab=sesiones&amp;estado_sesion={{ clave }}{% if busqueda_sesion %}&amp;qs={{ busqueda_sesion|urlencode }}{% endif %}" class="chip-filtro{% if filtro_sesion == clave %} is-on{% endif %}"{% if filtro_sesion == clave %} aria-current="true"{% endif %}>{{ nombre }} <span class="chip-n">{{ n|celda }}</span></a>
+  {% endfor %}
+</nav>
+
+<form method="get" class="filter-form" role="search">
+  <input type="hidden" name="tab" value="sesiones">
+  <input type="hidden" name="estado_sesion" value="{{ filtro_sesion }}">
+  <div class="form-group" style="margin-bottom:0;">
+    <label for="qs">Buscar usuario o IP</label>
+    <input type="search" id="qs" name="qs" value="{{ busqueda_sesion }}" placeholder="p. ej. medico o 127.0.0.1">
+  </div>
+  <button type="submit" class="btn-ghost">Buscar</button>
+  {% if busqueda_sesion %}<a class="btn-ghost" href="?tab=sesiones&amp;estado_sesion={{ filtro_sesion }}">Quitar búsqueda</a>{% endif %}
+</form>
+
+<div class="panel">
+  <div class="tabla-scroll">
+  <table class="tabla-tarjetas">
+    <thead>
+      <tr><th>Usuario</th><th>Dispositivo</th><th>IP</th><th>Inicio</th><th>{{ 'Cierre' if filtro_sesion == 'cerrada' else 'Vence' }}</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr>
+    </thead>
+    <tbody>
+      {% for s in sesiones %}
+      <tr{% if s.actual %} class="fila-actual"{% endif %}>
+        <td data-label="Usuario"><strong>{{ s.username }}</strong>{% if s.actual %} <span class="tag tag-actual">Tu sesión actual</span>{% endif %}<br><small class="texto-suave">{{ s.nombre or '' }}</small></td>
+        <td data-label="Dispositivo">{{ s.dispositivo }}</td>
+        <td data-label="IP"><small>{{ s.ip or '—' }}</small></td>
+        <td class="nowrap" data-label="Inicio">{{ s.inicio|fecha }}</td>
+        <td class="nowrap" data-label="{{ 'Cierre' if filtro_sesion == 'cerrada' else 'Vence' }}">{% if s.estado in ('cerrada', 'forzada') %}{{ s.fin|fecha }}{% else %}{{ s.expira|fecha }}{% endif %}</td>
+        <td data-label="Estado"><span class="estado estado-sesion-{{ s.estado }}">{{ s.etiqueta }}</span></td>
+        <td class="acciones">
+          {% if s.estado == 'vigente' and not s.actual %}
+          <form method="post" action="/auditoria/sesiones/{{ s.id }}/forzar" onsubmit="return confirm('¿Cerrar ahora esta sesión de {{ s.username }}? Tendrá que volver a iniciar sesión. Quedará registrado en la auditoría.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger"><i data-lucide="log-out" class="dc-icon-sm"></i> Cerrar sesión</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7"><div class="vacio"><i data-lucide="monitor-check"></i><strong>No hay sesiones {{ {'vigente': 'vigentes', 'vencida': 'vencidas sin cerrar', 'cerrada': 'cerradas', 'todas': ''}[filtro_sesion] }}{% if busqueda_sesion %} con esa búsqueda{% endif %}</strong></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% if sesiones|length >= 200 %}<p class="texto-suave" style="padding:10px 18px;">Se muestran las 200 más recientes. Usa la búsqueda para acotar.</p>{% endif %}
+</div>
+
+<h2 class="section-heading" style="margin-top:26px;">Sesiones por usuario</h2>
+<p class="texto-suave" style="margin-top:-4px;">Ayuda a entender por qué un usuario tiene varias sesiones.</p>
+<div class="panel">
+  <div class="tabla-scroll">
+  <table class="tabla-tarjetas">
+    <thead><tr><th>Usuario</th><th>Vigentes</th><th>Vencidas sin cerrar</th><th>Cerradas</th><th>Último inicio</th></tr></thead>
+    <tbody>
+      {% for u in sesiones_por_usuario %}
+      <tr>
+        <td data-label="Usuario"><a href="?tab=sesiones&amp;estado_sesion=todas&amp;qs={{ u.username|urlencode }}"><strong>{{ u.username }}</strong></a></td>
+        <td data-label="Vigentes">{{ u.vigentes }}</td>
+        <td data-label="Vencidas">{{ u.vencidas }}</td>
+        <td data-label="Cerradas">{{ u.cerradas }}</td>
+        <td class="nowrap" data-label="Último inicio">{{ u.ultimo_inicio|fecha }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5"><div class="vacio"><strong>Sin sesiones registradas</strong></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% else %}
+<form method="get" class="filter-form" role="search">
+  <input type="hidden" name="tab" value="registros">
+  <div class="form-group" style="margin-bottom:0;">
+    <label for="q">Buscar</label>
+    <input type="search" id="q" name="q" value="{{ busqueda }}" placeholder="Usuario, acción, tabla…">
+  </div>
+  <div class="form-group" style="margin-bottom:0;">
+    <label for="accion">Acción</label>
+    <select id="accion" name="accion">
+      <option value="Todos">Todas</option>
+      {% for a in acciones_disponibles %}
+      <option value="{{ a }}" {% if a == filtro_accion %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="form-group" style="margin-bottom:0;">
+    <label for="resultado">Resultado</label>
+    <select id="resultado" name="resultado">
+      <option value="Todos" {% if filtro_resultado == 'Todos' %}selected{% endif %}>Todos</option>
+      <option value="EXITOSO" {% if filtro_resultado == 'EXITOSO' %}selected{% endif %}>Exitoso</option>
+      <option value="FALLIDO" {% if filtro_resultado == 'FALLIDO' %}selected{% endif %}>Fallido</option>
+    </select>
+  </div>
+  <button type="submit" class="btn-ghost">Filtrar</button>
+</form>
+
+<div class="panel">
+  <div class="tabla-scroll">
+  <table class="tabla-tarjetas">
+    <thead>
+      <tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Tabla</th><th>IP</th><th>Resultado</th><th><span class="sr-only">Detalle</span></th></tr>
+    </thead>
+    <tbody>
+      {% for e in eventos %}
+      <tr>
+        <td class="nowrap" data-label="Fecha">{{ e[7]|fecha }}</td>
+        <td data-label="Usuario"><strong>{{ e[1] or 'Sistema' }}</strong></td>
+        <td data-label="Acción"><span class="tag">{{ e[2] }}</span></td>
+        <td data-label="Tabla">{{ e[3] or '—' }}{% if e[4] %} <small class="texto-suave">#{{ e[4] }}</small>{% endif %}</td>
+        <td data-label="IP"><small>{{ e[5] or '—' }}</small></td>
+        <td data-label="Resultado"><span class="estado {{ 'estado-aten' if e[6] == 'EXITOSO' else 'estado-canc' }}">{{ 'Exitoso' if e[6] == 'EXITOSO' else 'Fallido' }}</span></td>
+        <td class="acciones">
+          {% if e[8] or e[9] %}
+          <button type="button" class="btn-action" onclick="verDetalle({{ e[0] }})">Ver detalle</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7"><div class="vacio"><i data-lucide="search-x"></i><strong>Sin eventos con esos filtros</strong></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if total_paginas > 1 %}
+<nav class="pagination" aria-label="Páginas de eventos">
+  {% set base_qs = "tab=registros&q=" ~ (busqueda|urlencode) ~ "&accion=" ~ (filtro_accion|urlencode) ~ "&resultado=" ~ (filtro_resultado|urlencode) %}
+  {% if page > 1 %}<a href="?{{ base_qs }}&page={{ page - 1 }}">‹ Anterior</a>{% endif %}
+  <span class="pagination-info">Página {{ page }} de {{ total_paginas }}</span>
+  {% if page < total_paginas %}<a href="?{{ base_qs }}&page={{ page + 1 }}">Siguiente ›</a>{% endif %}
+</nav>
+{% endif %}
+
+<h2 class="section-heading" style="margin-top:28px;">Intentos de acceso recientes</h2>
+<div class="panel">
+  <div class="tabla-scroll">
+  <table class="tabla-tarjetas">
+    <thead><tr><th>Fecha</th><th>Usuario</th><th>IP</th><th>Resultado</th><th>Motivo</th></tr></thead>
+    <tbody>
+      {% for r in intentos %}
+      <tr>
+        <td class="nowrap" data-label="Fecha">{{ r[4]|fecha }}</td>
+        <td data-label="Usuario">{{ r[0] or '—' }}</td>
+        <td data-label="IP"><small>{{ r[1] or '—' }}</small></td>
+        <td data-label="Resultado"><span class="estado {{ 'estado-aten' if r[2] else 'estado-canc' }}">{{ 'Correcto' if r[2] else 'Rechazado' }}</span></td>
+        <td data-label="Motivo">{{ r[3] or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5"><div class="vacio"><strong>Sin intentos registrados</strong></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<div class="modal-overlay" id="modal-detalle-evento" role="dialog" aria-modal="true" aria-labelledby="detalle-titulo">
+  <div class="modal-box modal-wide">
+    <div class="modal-wide-header">
+      <h3 id="detalle-titulo">Detalle del registro</h3>
+      <button type="button" class="modal-close-btn" onclick="cerrarModal('modal-detalle-evento')" aria-label="Cerrar">×</button>
+    </div>
+    <div id="detalle-cuerpo"></div>
+  </div>
+</div>
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+// Los valores vienen de datos editados por usuarios: se insertan como TEXTO, nunca como HTML.
+function _campos(obj) {
+  const grid = document.createElement('div');
+  grid.className = 'detalle-grid';
+  Object.entries(obj || {}).forEach(([k, v]) => {
+    const fila = document.createElement('div'); fila.className = 'detalle-fila';
+    const a = document.createElement('span'); a.className = 'detalle-key'; a.textContent = k;
+    const b = document.createElement('span'); b.className = 'detalle-val';
+    b.textContent = v === null || v === undefined ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+    fila.append(a, b); grid.append(fila);
+  });
+  return grid;
+}
+function _seccion(titulo, obj) {
+  const s = document.createElement('div'); s.className = 'detalle-seccion';
+  const t = document.createElement('div'); t.className = 'detalle-seccion-titulo'; t.textContent = titulo;
+  s.append(t, _campos(obj)); return s;
+}
+function verDetalle(idAudit) {
+  fetch(`/auditoria/evento/${idAudit}`).then(r => r.json()).then(data => {
+    document.getElementById('detalle-titulo').textContent =
+      [data.accion, data.tabla, data.fecha].filter(Boolean).join(' · ');
+    const cuerpo = document.getElementById('detalle-cuerpo');
+    cuerpo.replaceChildren();
+    if (data.antes && data.despues) {
+      const c = document.createElement('div'); c.className = 'detalle-comparacion';
+      c.append(_seccion('Antes', data.antes), _seccion('Después', data.despues)); cuerpo.append(c);
+    } else if (data.despues) { cuerpo.append(_seccion('Datos registrados', data.despues)); }
+    else if (data.antes) { cuerpo.append(_seccion('Estado anterior', data.antes)); }
+    if (data.detalle) { cuerpo.append(_seccion('Descripción', data.detalle)); }
+    if (!cuerpo.childNodes.length) { const p = document.createElement('p'); p.className = 'texto-suave'; p.textContent = 'Sin detalle adicional.'; cuerpo.append(p); }
+    abrirModal('modal-detalle-evento');
+  });
+}
+</script>
+
+{% endblock %}

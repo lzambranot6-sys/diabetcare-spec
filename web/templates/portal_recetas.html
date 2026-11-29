@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Recetas — Mi salud{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Mis recetas</h1>
+    <p class="page-subtitle">Medicamentos e indicaciones publicadas por tu médico</p>
+  </div>
+  <a href="/mi-salud" class="btn-volver">← Mi salud</a>
+</div>
+
+<div class="table-wrapper">
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Medicamento</th>
+        <th>Dosis</th>
+        <th>Frecuencia</th>
+        <th>Días</th>
+        <th>Indicaciones</th>
+        <th>Médico</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r[0]|fecha(false) }}</td>
+        <td><strong>{{ r[1] }}</strong></td>
+        <td>{{ r[2] }}</td>
+        <td>{{ r[3] }}</td>
+        <td>{{ r[4] or '—' }}</td>
+        <td>{{ r[5] or '—' }}</td>
+        <td>{{ r[6] or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="7" style="color:var(--color-text-dim);">
+          No hay recetas visibles todavía.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

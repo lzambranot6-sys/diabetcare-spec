@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Médicos — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="stethoscope" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Médicos</h1>
+    <p class="page-subtitle">Cada médico tiene un ámbito principal (una institución o su consultorio independiente) y puede estar afiliado a otras instituciones.</p>
+  </div>
+  <div class="page-header-actions">
+    <button type="button" class="btn-primary" onclick="nuevoMedico()"><i data-lucide="user-plus" class="dc-icon-sm"></i> Nuevo médico</button>
+  </div>
+</header>
+
+{% include "_relacion_espacios.html" %}
+
+<div class="buscador-local">
+  <label for="filtro-medicos" class="sr-only">Buscar médicos</label>
+  <i data-lucide="search" class="dc-icon-sm"></i>
+  <input type="search" id="filtro-medicos" placeholder="Buscar por nombre, especialidad o institución…" data-filtra="#tabla-medicos tbody tr">
+</div>
+
+<div class="panel">
+  <div class="tabla-scroll"><table class="tabla-tarjetas" id="tabla-medicos">
+    <thead><tr><th>Médico</th><th>Especialidad</th><th>Ámbito principal</th><th>Afiliaciones aprobadas</th><th>Pacientes</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for m in medicos %}
+      <tr>
+        <td data-label="Médico"><strong>{{ m.nombre }}</strong></td>
+        <td data-label="Especialidad">{{ m.especialidad or '—' }}</td>
+        <td data-label="Ámbito principal">{{ m.ambito }}<br><span class="tag {{ 'tag-actual' if m.categoria == 'institucion' else ('tag-aviso' if m.categoria == 'por_clasificar' else 'tag-dm') }}">{{ m.categoria_txt }}</span></td>
+        <td data-label="Afiliaciones">{{ m.afiliaciones|join(', ') if m.afiliaciones else 'Ninguna' }}</td>
+        <td data-label="Pacientes">{{ m.pacientes|celda }}</td>
+        <td class="acciones"><div class="acciones-fila">
+          <button type="button" class="btn-action" onclick='editarMedico({{ m.registro|tojson }}, {{ m.ambito|tojson }})'><i data-lucide="pencil" class="dc-icon-sm"></i> Editar</button>
+          <form method="post" action="/medicos/eliminar/{{ m.id }}" onsubmit="return confirm('¿Eliminar a {{ m.nombre }}? Solo se permite si no tiene pacientes, citas, suscripciones ni usuario vinculado.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn-action btn-action-danger">Eliminar</button>
+          </form>
+        </div></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6"><div class="vacio"><i data-lucide="stethoscope"></i><strong>Aún no hay médicos</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+
+<div class="modal-overlay" id="modal-medico" role="dialog" aria-modal="true" aria-labelledby="titulo-medico">
+  <div class="modal-box">
+    <h3 id="titulo-medico">Nuevo médico</h3>
+    <form method="post" id="form-medico" action="/medicos/crear" class="form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="version" value="">
+      <div class="form-grid">
+        <div class="campo campo-ancho"><label for="med-nombre">Nombre completo <span class="obligatorio" aria-hidden="true">*</span></label><input type="text" id="med-nombre" name="nombre" maxlength="150" required placeholder="p. ej. Dra. Ana López"></div>
+        <div class="campo"><label for="med-codigo">Tipo de especialidad</label>
+          <select id="med-codigo" name="codigo_especialidad">
+            {% for cod, nom in especialidades.items() %}<option value="{{ cod }}">{{ nom }}</option>{% endfor %}
+          </select></div>
+        <div class="campo"><label for="med-esp">Especialidad (texto)</label><input type="text" id="med-esp" name="especialidad" maxlength="100" placeholder="Se completa con el tipo si lo dejas vacío"></div>
+        <div class="campo campo-ancho" id="campo-institucion"><label for="med-clinica">Institución principal <span class="obligatorio" aria-hidden="true">*</span></label>
+          <select id="med-clinica" name="id_clinica">
+            <option value="">Elige…</option>
+            {% for c in clinicas %}<option value="{{ c.id }}">{{ c.nombre }}</option>{% endfor %}
+          </select>
+          <small class="texto-suave">Al guardar, el médico queda afiliado a esa institución. Sus otras afiliaciones se gestionan en «Afiliaciones».</small></div>
+        <div class="campo campo-ancho" id="campo-fijo" hidden><span class="campo-etiqueta">Ámbito principal</span><strong id="ambito-fijo"></strong>
+          <small class="texto-suave">Es su consultorio independiente (o uno pendiente de clasificar). No se cambia aquí para no mover sus pacientes; si debe trabajar en una institución, pide la afiliación en «Afiliaciones».</small></div>
+      </div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" onclick="cerrarModal('modal-medico')">Cancelar</button>
+        <button type="submit" class="btn-primary">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function abrirModal(id) { document.getElementById(id).classList.add('active'); }
+function cerrarModal(id) { document.getElementById(id).classList.remove('active'); }
+function _modo(fijo, ambito) {
+  document.getElementById('campo-institucion').hidden = fijo;
+  document.getElementById('med-clinica').required = !fijo;
+  document.getElementById('campo-fijo').hidden = !fijo;
+  document.getElementById('ambito-fijo').textContent = ambito || '';
+}
+function nuevoMedico() {
+  var f = document.getElementById('form-medico'); f.reset(); f.action = '/medicos/crear'; f.version.value = '';
+  _modo(false); document.getElementById('titulo-medico').textContent = 'Nuevo médico';
+  abrirModal('modal-medico'); f.nombre.focus();
+}
+function editarMedico(m, ambito) {
+  var f = document.getElementById('form-medico'); f.reset(); f.action = '/medicos/editar/' + m.id;
+  f.nombre.value = m.nombre; f.especialidad.value = m.especialidad || '';
+  f.codigo_especialidad.value = m.codigo_especialidad; f.version.value = m.version;
+  f.id_clinica.value = m.fijo ? '' : m.id_clinica;
+  _modo(m.fijo, ambito);
+  document.getElementById('titulo-medico').textContent = 'Editar ' + m.nombre;
+  abrirModal('modal-medico'); f.nombre.focus();
+}
+</script>
+<script src="{{ url_for('static', filename='gestion.js') }}"></script>
+{% endblock %}

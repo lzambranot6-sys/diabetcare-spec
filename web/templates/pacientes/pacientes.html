@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{% block title %}Pacientes — DiabetCare S.A.<script src="{{ url_for('static', filename='pacientes.js') }}"></script>
+{% endblock %}
+{% block content %}
+
+<!-- MODAL CONFIRMACION BORRADO MASIVO -->
+<div class="modal-overlay" id="modal-eliminar" role="dialog" aria-modal="true" aria-labelledby="t-mod-elim">
+  <div class="modal-box">
+    <h3 class="dc-heading-icon" id="t-mod-elim"><i data-lucide="triangle-alert" class="dc-icon-inline dc-icon-warn"></i> Confirmar eliminación</h3>
+    <p id="modal-mensaje">¿Estás seguro de que deseas eliminar estos registros?</p>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="cerrarModal()">Cancelar</button>
+      <button class="btn-confirm btn-peligro" onclick="confirmarEliminar()">Continuar</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL GENERACION -->
+<div class="modal-overlay" id="modal-generar" role="dialog" aria-modal="true" aria-labelledby="t-mod-gen">
+  <div class="modal-box">
+    <h3 class="dc-heading-icon" id="t-mod-gen"><i data-lucide="zap" class="dc-icon-inline"></i> Confirmar generación</h3>
+    <p id="modal-mensaje-generar">¿Deseas generar estos registros?</p>
+    <div class="modal-buttons">
+      <button class="btn-cancel" onclick="cerrarModalGenerar()">Cancelar</button>
+      <button class="btn-confirm" onclick="confirmarGenerar()">Generar</button>
+    </div>
+  </div>
+</div>
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="users" class="dc-icon-sm"></i> Pacientes y agenda</p>
+    <h1 class="page-title">Pacientes</h1>
+    <p class="page-subtitle">
+      {{ total|celda }} registros en tu ámbito.
+      {% if can_alta %}Puedes dar de alta pacientes de tu espacio de trabajo y editar sus datos de contacto.
+      {% elif can_gestion %}Supervisión: puedes corregir datos de contacto, reasignar la clínica o dar de baja; el alta con mediciones clínicas la hace el médico.
+      {% else %}Consulta de solo lectura de los pacientes de tu clínica.{% endif %}
+    </p>
+  </div>
+  {% if can_alta %}
+  <div class="page-header-actions">
+    <a href="#nuevo-paciente" class="btn-primary" onclick="document.getElementById('nuevo-paciente').open = true;"><i data-lucide="user-plus" class="dc-icon-sm"></i> Nuevo paciente</a>
+  </div>
+  {% endif %}
+</header>
+
+{% if can_alta %}
+<details class="desplegable" id="nuevo-paciente">
+  <summary><i data-lucide="user-plus" class="dc-icon-sm"></i> Registrar paciente</summary>
+  <div class="panel-body">
+    <p class="nota" style="margin-top:0;"><i data-lucide="info"></i>
+      <span>Se crea el expediente con el código <strong>PAC-…</strong>. No se crea una cuenta de acceso: el paciente se registra en el portal. Si indicas un correo, le enviamos la invitación.</span></p>
+    <form method="post" action="/pacientes/crear" id="form-paciente" class="form-gestion"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <fieldset class="grupo-campos">
+        <legend>Identificación</legend>
+        <div class="form-grid">
+          <div class="campo"><label for="p-nombres">Nombres <span class="obligatorio" aria-hidden="true">*</span></label><input id="p-nombres" type="text" name="nombres" required maxlength="120" placeholder="María Elena" autocomplete="off"></div>
+          <div class="campo"><label for="p-apellidos">Apellidos <span class="obligatorio" aria-hidden="true">*</span></label><input id="p-apellidos" type="text" name="apellidos" required maxlength="120" placeholder="García López" autocomplete="off"></div>
+          <div class="campo"><label for="p-email">Correo (opcional)</label><input id="p-email" type="email" name="email" maxlength="120" placeholder="paciente@correo.com" autocomplete="off"></div>
+        </div>
+      </fieldset>
+      <fieldset class="grupo-campos">
+        <legend>Datos demográficos</legend>
+        <div class="form-grid">
+          <div class="campo"><label for="p-genero">Sexo <span class="obligatorio" aria-hidden="true">*</span></label>
+            <select id="p-genero" name="id_genero" required><option value="">Elige…</option>{% for g in generos %}<option value="{{ g[0] }}" title="Valor guardado: {{ g[2] }}">{{ g[1] }}</option>{% endfor %}</select></div>
+          <div class="campo"><label for="p-edad">Edad (años) <span class="obligatorio" aria-hidden="true">*</span></label>
+            <input id="p-edad" type="number" name="age" step="1" min="0" max="130" required inputmode="numeric" pattern="[0-9]{1,3}" placeholder="p. ej. 52" data-rango-destino="p-rango">
+            <small class="texto-suave">Años cumplidos, sin decimales (un bebé de meses: 0).</small></div>
+          <div class="campo"><span class="campo-etiqueta" id="l-rango">Rango de edad</span>
+            <input type="hidden" name="id_rango_edad" id="p-rango">
+            <output class="rango-calculado" id="p-rango-txt" for="p-edad" aria-labelledby="l-rango" aria-live="polite">Se calcula al escribir la edad</output></div>
+          <div class="campo"><label for="p-raza">Origen étnico <span class="obligatorio" aria-hidden="true">*</span></label>
+            <div class="campo-con-accion"><select id="p-raza" name="id_raza" required><option value="">Elige…</option>{% for r in razas %}<option value="{{ r[0] }}" title="Valor guardado: {{ r[2] }}">{{ r[1] }}</option>{% endfor %}</select>
+            <button type="button" class="btn-ghost btn-small" data-agregar-dim="raza" aria-label="Agregar un origen étnico que no está en la lista"><i data-lucide="plus" class="dc-icon-sm"></i> Agregar</button></div></div>
+          <div class="campo"><label for="p-ubic">Ubicación <span class="obligatorio" aria-hidden="true">*</span></label>
+            <div class="campo-con-accion"><select id="p-ubic" name="id_ubicacion" required><option value="">Elige…</option>{% for u in ubicaciones %}<option value="{{ u[0] }}">{{ u[1] }}</option>{% endfor %}</select>
+            <button type="button" class="btn-ghost btn-small" data-agregar-dim="ubicacion" aria-label="Agregar una ubicación que no está en la lista"><i data-lucide="plus" class="dc-icon-sm"></i> Agregar</button></div></div>
+          <div class="campo"><label for="p-fumado">Tabaquismo <span class="obligatorio" aria-hidden="true">*</span></label>
+            <select id="p-fumado" name="id_fumado" required><option value="">Elige…</option>{% for f in fumados %}<option value="{{ f[0] }}" title="Valor guardado: {{ f[2] }}">{{ f[1] }}</option>{% endfor %}</select></div>
+          <div class="campo"><label for="p-anio">Año del registro <span class="obligatorio" aria-hidden="true">*</span></label>
+            <input id="p-anio" type="number" name="year" min="1900" max="{{ anio_maximo }}" step="1" required list="anios-existentes" value="{{ anio_actual }}" inputmode="numeric">
+            <datalist id="anios-existentes">{% for a in anios %}<option value="{{ a[0] }}">{% endfor %}</datalist>
+            <small class="texto-suave" id="p-anio-nota">Escribe el año. Si aún no está en la lista de años, se agregará al guardar.</small></div>
+        </div>
+      </fieldset>
+      <fieldset class="grupo-campos">
+        <legend>Espacio de trabajo</legend>
+        {% set esp = (current_user.espacios or [])|selectattr('id_clinica', 'equalto', current_user.id_clinica)|first %}
+        <div class="espacio-actual">
+          {% if esp and esp.es_consultorio %}
+          <i data-lucide="user-round" class="dc-icon-sm"></i>
+          <div><strong>Consultorio del médico</strong><span>{{ current_user.nombre }} · tu espacio independiente. El paciente solo será visible para ti.</span></div>
+          {% else %}
+          <i data-lucide="building-2" class="dc-icon-sm"></i>
+          <div><strong>{{ esp.nombre if esp else (clinicas[0][1] if clinicas else 'Tu institución') }}</strong><span>Institución{% if esp %} (afiliación aprobada){% endif %} · médico responsable: {{ current_user.nombre }}.</span></div>
+          {% endif %}
+        </div>
+        <p class="texto-suave" style="margin:8px 0 0;">El paciente se registra en el espacio activo. Para usar otro, cámbialo en «Espacio de trabajo» del menú lateral antes de registrar.</p>
+      </fieldset>
+      <fieldset class="grupo-campos">
+        <legend>Mediciones clínicas</legend>
+        <p class="texto-suave" style="margin:0 0 10px;">Sin valores precargados: escribe solo los medidos a este paciente.</p>
+        <div class="form-grid">
+          <div class="campo"><label for="p-bmi">IMC (kg/m²) <span class="obligatorio" aria-hidden="true">*</span></label><input id="p-bmi" type="number" name="bmi" step="0.01" min="5" max="150" required inputmode="decimal" placeholder="p. ej. 27,5"></div>
+          <div class="campo"><label for="p-hba1c">HbA1c (%) <span class="obligatorio" aria-hidden="true">*</span></label><input id="p-hba1c" type="number" name="hba1c_level" step="0.1" min="2" max="25" required inputmode="decimal" placeholder="p. ej. 5,6"></div>
+          <div class="campo"><label for="p-glu">Glucosa (mg/dL) <span class="obligatorio" aria-hidden="true">*</span></label><input id="p-glu" type="number" name="blood_glucose_level" min="5" max="3000" required inputmode="numeric" placeholder="p. ej. 98"></div>
+          <div class="campo"><label for="p-hta">Hipertensión <span class="obligatorio" aria-hidden="true">*</span></label><select id="p-hta" name="hypertension" required><option value="">Elige…</option><option value="0">No</option><option value="1">Sí</option></select></div>
+          <div class="campo"><label for="p-card">Enfermedad cardíaca <span class="obligatorio" aria-hidden="true">*</span></label><select id="p-card" name="heart_disease" required><option value="">Elige…</option><option value="0">No</option><option value="1">Sí</option></select></div>
+          <div class="campo"><label for="p-dm">Diabetes diagnosticada <span class="obligatorio" aria-hidden="true">*</span></label><select id="p-dm" name="diabetes" required><option value="">Elige…</option><option value="0">No</option><option value="1">Sí</option></select></div>
+        </div>
+        <label class="confirmacion-datos"><input type="checkbox" name="confirmo_mediciones" value="1" required> Confirmo que estas mediciones son del paciente y no valores de ejemplo.</label>
+      </fieldset>
+      <div class="form-acciones"><button type="submit" class="btn-primary"><i data-lucide="check" class="dc-icon-sm"></i> Registrar paciente</button></div>
+    </form>
+  </div>
+</details>
+
+<div class="modal-overlay" id="modal-agregar-dim" role="dialog" aria-modal="true" aria-labelledby="t-agregar-dim">
+  <div class="modal-box">
+    <h3 id="t-agregar-dim">Agregar a la lista</h3>
+    <form id="form-agregar-dim" class="form-gestion" novalidate>
+      <div class="campo"><label for="dim-valor" id="dim-etiqueta">Nuevo valor</label>
+        <input type="text" id="dim-valor" maxlength="60" autocomplete="off" required>
+        <small class="texto-suave" id="dim-ayuda">Escríbelo como debe guardarse. Si ya existe, se usará el existente.</small></div>
+      <div class="form-error" role="alert" hidden></div>
+      <div class="form-acciones">
+        <button type="button" class="btn-ghost" data-cerrar-dim>Cancelar</button>
+        <button type="submit" class="btn-primary">Agregar y seleccionar</button>
+      </div>
+    </form>
+  </div>
+</div>
+<script type="application/json" id="rangos-edad">{{ rangos|tojson }}</script>
+{% endif %}
+
+{% if can_admin %}
+<details class="desplegable">
+  <summary><i data-lucide="wrench" class="dc-icon-sm"></i> Herramientas de datos de prueba <span class="badge badge-suave">Administración</span></summary>
+  <div class="panel-body herramientas">
+    <div>
+      <h3>Generar registros</h3>
+      <p class="texto-suave">Crea registros sintéticos para pruebas de volumen. Corre en segundo plano; recarga en unos segundos para ver el total.</p>
+      <div class="fila-campo">
+        <label for="input-generar">Cantidad</label>
+        <input type="number" id="input-generar" min="1" max="1000000" value="100000">
+        <button class="btn-primary" type="button" onclick="abrirModalGenerar()">Generar</button>
+      </div>
+      <span id="error-generar" class="error-campo" style="display:none;">Indica un número mayor que 0.</span>
+      <form method="post" action="/pacientes/masivo" id="form-generar" style="display:none;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cantidad" id="hidden-generar"></form>
+    </div>
+    <div>
+      <h3>Eliminar registros generados</h3>
+      <p class="texto-suave">Elimina los últimos N registros <strong>generados</strong>. El dataset original y los pacientes con expediente están protegidos; antes de borrar verás un resumen.</p>
+      <div class="fila-campo">
+        <label for="input-eliminar">Cantidad</label>
+        <input type="number" id="input-eliminar" min="1" max="1000000" value="100000">
+        <button class="btn-action btn-action-danger" type="button" onclick="abrirModalEliminar()">Revisar y eliminar</button>
+      </div>
+      <span id="error-eliminar" class="error-campo" style="display:none;">Indica un número mayor que 0.</span>
+      <form method="post" action="/pacientes/eliminar-masivo" id="form-eliminar" style="display:none;"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="cantidad" id="hidden-eliminar"></form>
+    </div>
+  </div>
+</details>
+{% endif %}
+
+<form method="get" action="/pacientes" class="buscador-pacientes" role="search">
+  <div class="buscador-local" style="margin:0;flex:1 1 320px;">
+    <label for="q-pac" class="sr-only">Buscar paciente</label>
+    <i data-lucide="search" class="dc-icon-sm"></i>
+    <input type="search" id="q-pac" name="q" value="{{ q }}" placeholder="Buscar por nombre, código PAC-… o ID" autocomplete="off">
+  </div>
+  <button type="submit" class="btn-primary">Buscar</button>
+  {% if q %}<a href="/pacientes" class="btn-ghost">Ver todos</a>{% endif %}
+  <a href="/informes/adm_buscar_paciente" class="btn-ghost" title="Listado de expedientes con contacto, descargable en PDF"><i data-lucide="file-down" class="dc-icon-sm"></i> Listado exportable</a>
+</form>
+
+<div class="panel">
+  <div class="panel-head">
+    <h2>{% if q %}Resultados para «{{ q }}»{% else %}Registros{% endif %}</h2>
+    <span class="texto-suave">{{ total|celda }} {{ 'coincidencia' if q and total == 1 else ('coincidencias' if q else 'en total') }} · página {{ page }} de {{ total_pages|celda }}</span>
+  </div>
+  <div class="tabla-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Paciente</th>
+        <th>Edad</th>
+        <th>Ubicación</th>
+        <th>IMC</th>
+        <th>HbA1c</th>
+        <th>Glucosa</th>
+        <th>Condiciones</th>
+        <th>Clínica · médico</th>
+        {% if can_gestion %}<th><span class="sr-only">Acciones</span></th>{% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="num texto-suave">{{ row[0] }}</td>
+        <td><strong>{{ row[1] if row[1] else '—' }}</strong><span class="sub">{{ row[2] }} · {{ row[5] }}</span></td>
+        <td class="num">{% if row[6] is number and row[6] == row[6]|int %}{{ row[6]|int }}{% else %}<span class="edad-historica" title="Dato histórico registrado con decimales; se muestra sin redondear.">{{ row[6]|string|replace('.', ',') }}</span>{% endif %}</td>
+        <td>{{ row[3] }}</td>
+        <td class="num">{{ row[7] }}</td>
+        <td class="num{% if row[8] is number and row[8] >= 6.5 %} valor-alto{% endif %}">{{ row[8] }}</td>
+        <td class="num{% if row[9] is number and row[9] >= 126 %} valor-alto{% endif %}">{{ row[9] }}</td>
+        <td>
+          <span class="condiciones">
+            {% if row[12] == 1 %}<span class="tag tag-dm">Diabetes</span>{% endif %}
+            {% if row[10] == 1 %}<span class="tag tag-hta">Hipertensión</span>{% endif %}
+            {% if row[11] == 1 %}<span class="tag tag-card">Cardíaca</span>{% endif %}
+            {% if row[10] != 1 and row[11] != 1 and row[12] != 1 %}<span class="texto-suave">Ninguna</span>{% endif %}
+          </span>
+        </td>
+        <td>{{ row[13] }}<span class="sub">{{ row[14] }}</span></td>
+        {% if can_gestion %}
+        <td class="acciones">
+          <div class="acciones-fila">
+            {% if pg_map.get(row[0]|string) %}
+            <button type="button" class="btn-action" onclick="abrirEditarPaciente('{{ row[0] }}', {{ row[6]|tojson }})"><i data-lucide="pencil" class="dc-icon-sm"></i> Editar</button>
+            {% endif %}
+            <form method="post" action="/pacientes/eliminar/{{ row[0] }}" onsubmit="return confirm('¿Dar de baja a este paciente? Su registro analítico también se retirará.');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn-action btn-action-danger">Dar de baja</button>
+            </form>
+          </div>
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="10"><div class="vacio"><i data-lucide="users"></i><strong>{% if q %}Ningún paciente de tu ámbito coincide con «{{ q }}»{% else %}No hay pacientes en tu ámbito{% endif %}</strong></div></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<p class="leyenda texto-suave"><span class="edad-historica">17,5</span> Edad histórica con decimales, conservada tal como se registró (las edades nuevas son en años enteros). Valores en rojo: HbA1c ≥ 6,5 % o glucosa ≥ 126 mg/dL (umbrales diagnósticos habituales). Orientativo; no sustituye el criterio clínico.</p>
+
+{% if total_pages > 1 %}
+<nav class="pagination" aria-label="Páginas">
+  {% if page > 1 %}<a href="?page=1{% if q %}&q={{ q|urlencode }}{% endif %}">« Primera</a><a href="?page={{ page - 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}">← Anterior</a>{% endif %}
+  <span class="pagination-info">Página {{ page }} de {{ total_pages|celda }}</span>
+  {% if page < total_pages %}<a href="?page={{ page + 1 }}{% if q %}&q={{ q|urlencode }}{% endif %}">Siguiente →</a><a href="?page={{ total_pages }}{% if q %}&q={{ q|urlencode }}{% endif %}">Última »</a>{% endif %}
+</nav>
+{% endif %}
+
+<!-- MODAL EDITAR PACIENTE -->
+<div class="modal-overlay" id="modal-editar-paciente" role="dialog" aria-modal="true" aria-labelledby="t-mod-edit">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 class="dc-heading-icon" id="t-mod-edit"><i data-lucide="pencil" class="dc-icon-inline"></i> Editar datos del paciente</h3>
+    <form method="post" action="" id="form-editar-paciente"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="form-group" style="margin:14px 0;"><label for="edit-nombres">Nombres</label><input type="text" name="nombres" id="edit-nombres" required maxlength="120" class="dc-field-input"></div>
+      <div class="form-group" style="margin:14px 0;"><label for="edit-apellidos">Apellidos</label><input type="text" name="apellidos" id="edit-apellidos" required maxlength="120" class="dc-field-input"></div>
+      <div class="form-group" style="margin:14px 0;"><label for="edit-email">Correo (opcional)</label><input type="email" name="email" id="edit-email" maxlength="120" class="dc-field-input"></div>
+      {% if can_alta %}
+      <div class="form-group" style="margin:14px 0;"><label for="edit-edad">Edad (años)</label>
+        <input type="number" name="age" id="edit-edad" step="1" min="0" max="130" class="dc-field-input" inputmode="numeric" pattern="[0-9]{1,3}" data-rango-destino="edit-rango">
+        <input type="hidden" id="edit-rango">
+        <small class="texto-suave" id="edit-edad-nota">Años cumplidos, sin decimales. Rango: <output id="edit-rango-txt" aria-live="polite">—</output>. Corregir la edad queda en la auditoría con el valor anterior.</small></div>
+      {% endif %}
+      {% if can_admin %}
+      <div class="form-group" style="margin:14px 0;">
+        <label for="edit-clinica">Clínica</label>
+        <select name="id_clinica" id="edit-clinica" class="dc-field-input">
+          {% for c in clinicas %}<option value="{{ c[0] }}">{{ c[1] }}</option>{% endfor %}
+        </select>
+      </div>
+      {% endif %}
+      <div class="modal-buttons">
+        <button type="button" class="btn-cancel" onclick="cerrarEditarPaciente()">Cancelar</button>
+        <button type="submit" class="btn-confirm">Guardar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+var PG_MAP = {{ pg_map | tojson }};
+
+function abrirEditarPaciente(chId, edad) {
+  var pg = PG_MAP[String(chId)];
+  if (!pg) { alert('No hay expediente operativo para este paciente.'); return; }
+  document.getElementById('form-editar-paciente').action = '/pacientes/' + chId + '/editar';
+  document.getElementById('edit-nombres').value = pg.nombres || '';
+  document.getElementById('edit-apellidos').value = pg.apellidos || '';
+  document.getElementById('edit-email').value = pg.email || '';
+  var sel = document.getElementById('edit-clinica');
+  if (sel) {
+    sel.querySelectorAll('option[data-fuera]').forEach(function (o) { o.remove(); });
+    sel.disabled = false;
+    if (pg.id_clinica && !sel.querySelector('option[value="' + pg.id_clinica + '"]')) {
+      // Paciente de un consultorio independiente: no se reasigna desde aquí.
+      var o = document.createElement('option');
+      o.value = pg.id_clinica; o.dataset.fuera = '1'; o.textContent = 'Consultorio del médico (no se cambia aquí)';
+      sel.appendChild(o); sel.disabled = true;
+    }
+    if (pg.id_clinica) sel.value = String(pg.id_clinica);
+  }
+  var ed = document.getElementById('edit-edad');
+  if (ed) {
+    var historica = edad !== null && edad !== undefined && Number(edad) % 1 !== 0;
+    // Una edad histórica con decimales no se redondea ni se reenvía: el campo
+    // queda vacío (se conserva) salvo que el médico escriba una edad entera.
+    ed.value = historica ? '' : edad;
+    ed.placeholder = historica ? 'Actual: ' + String(edad).replace('.', ',') + ' (histórico, se conserva)' : '';
+    ed.dataset.conserva = historica ? '1' : '';
+    document.getElementById('edit-edad-nota').firstChild.textContent = historica
+      ? 'Edad registrada con decimales en datos históricos: déjalo vacío para conservarla tal cual, o escribe la edad en años enteros para corregirla. Rango: '
+      : 'Años cumplidos, sin decimales. Rango: ';
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  document.getElementById('modal-editar-paciente').classList.add('active');
+  document.getElementById('edit-nombres').focus();
+}
+function cerrarEditarPaciente() { document.getElementById('modal-editar-paciente').classList.remove('active'); }
+
+function abrirModalGenerar() {
+  var val = parseInt(document.getElementById('input-generar').value);
+  if (!val || val <= 0) { document.getElementById('error-generar').style.display = 'block'; return; }
+  document.getElementById('error-generar').style.display = 'none';
+  document.getElementById('modal-mensaje-generar').textContent = '¿Generar ' + val.toLocaleString('es-EC') + ' registros nuevos de prueba?';
+  document.getElementById('modal-generar').classList.add('active');
+}
+function cerrarModalGenerar() { document.getElementById('modal-generar').classList.remove('active'); }
+function confirmarGenerar() {
+  document.getElementById('hidden-generar').value = document.getElementById('input-generar').value;
+  document.getElementById('form-generar').submit();
+}
+function abrirModalEliminar() {
+  var val = parseInt(document.getElementById('input-eliminar').value);
+  if (!val || val <= 0) { document.getElementById('error-eliminar').style.display = 'block'; return; }
+  document.getElementById('error-eliminar').style.display = 'none';
+  document.getElementById('modal-mensaje').textContent = 'Se calculará un resumen de los últimos ' + val.toLocaleString('es-EC') + ' registros generados antes de borrar nada. ¿Continuar?';
+  document.getElementById('modal-eliminar').classList.add('active');
+}
+function cerrarModal() { document.getElementById('modal-eliminar').classList.remove('active'); }
+function confirmarEliminar() {
+  document.getElementById('hidden-eliminar').value = document.getElementById('input-eliminar').value;
+  document.getElementById('form-eliminar').submit();
+}
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(function (m) { m.classList.remove('active'); });
+});
+</script>
+
+<script src="{{ url_for('static', filename='pacientes.js') }}"></script>
+{% endblock %}

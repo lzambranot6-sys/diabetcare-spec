@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Informes — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="file-text" class="dc-icon-sm"></i> Análisis e informes</p>
+    <h1 class="page-title">Informes</h1>
+    <p class="page-subtitle">Elige un informe según lo que necesitas saber. Cada uno se calcula con los datos de tu ámbito y se puede descargar en PDF.</p>
+  </div>
+</header>
+
+<form method="get" class="buscador-informes" role="search">
+  <label for="buscar-informe" class="sr-only">Buscar informe</label>
+  <i data-lucide="search"></i>
+  <input id="buscar-informe" type="search" name="q" value="{{ busqueda }}" placeholder="Buscar por nombre o tema (citas, riesgo, accesos…)">
+  {% if busqueda %}<a href="/informes" class="btn-ghost">Limpiar</a>{% endif %}
+</form>
+
+{% if entorno_datos == 'ensayo' %}
+<p class="nota nota-aviso"><i data-lucide="flask-round"></i>
+  <span>Entorno de ensayo: los informes clínicos usan un conjunto mixto (dataset público + registros generados). Sirven para probar la aplicación, no para sacar conclusiones clínicas.</span></p>
+{% endif %}
+
+{% if grupos %}
+<nav class="indice-grupos" aria-label="Propósitos">
+  {% for g in grupos %}<a href="#g-{{ g.clave }}" class="chip-filtro"><i data-lucide="{{ g.icono }}" class="dc-icon-sm"></i> {{ g.titulo }} <span class="contador">{{ g['items']|length }}</span></a>{% endfor %}
+  {% if atajos %}<a href="#g-atajos" class="chip-filtro">Pantallas de gestión <span class="contador">{{ atajos|length }}</span></a>{% endif %}
+</nav>
+{% endif %}
+
+{% for g in grupos %}
+<section class="grupo-informes" id="g-{{ g.clave }}" aria-labelledby="t-{{ g.clave }}">
+  <div class="grupo-cabecera">
+    <span class="grupo-icono"><i data-lucide="{{ g.icono }}"></i></span>
+    <div><h2 id="t-{{ g.clave }}">{{ g.titulo }}</h2><p>{{ g.descripcion }}</p></div>
+  </div>
+  <div class="informe-lista">
+    {% for inf in g['items'] %}
+    <article class="informe-ficha">
+      <div class="informe-ficha-cuerpo">
+        <h3><a href="/informes/{{ inf.id }}">{{ inf.nombre }}</a></h3>
+        <p>{{ inf.resumen }}</p>
+        <dl class="informe-meta">
+          <div><dt><i data-lucide="calendar-range" class="dc-icon-sm"></i> Período</dt><dd>{{ inf.periodo }}</dd></div>
+          <div><dt><i data-lucide="sliders-horizontal" class="dc-icon-sm"></i> Filtros</dt><dd>{{ inf.filtros|join(', ') if inf.filtros else 'Ninguno: usa tu ámbito' }}</dd></div>
+        </dl>
+      </div>
+      <div class="informe-ficha-acciones">
+        <a class="btn-primary" href="/informes/{{ inf.id }}">Generar informe</a>
+        {% if inf.enlace %}<a class="btn-ghost" href="{{ inf.enlace }}" title="Pantalla relacionada">Abrir pantalla</a>{% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+
+{% if atajos %}
+<section class="grupo-informes" id="g-atajos" aria-labelledby="t-atajos">
+  <div class="grupo-cabecera">
+    <span class="grupo-icono"><i data-lucide="external-link"></i></span>
+    <div><h2 id="t-atajos">Pantallas de gestión</h2><p>No generan un informe aquí: llevan a la pantalla donde se realiza esa tarea.</p></div>
+  </div>
+  <div class="atajos-lista">
+    {% for a in atajos %}
+    <div class="atajo">
+      <div><strong>{{ a.nombre }}</strong><span>{{ a.resumen }}</span></div>
+      {% if a.enlace %}<a class="btn-action" href="{{ a.enlace }}">Abrir pantalla <i data-lucide="arrow-right" class="dc-icon-sm"></i></a>
+      {% else %}<span class="texto-suave">Fuera de la aplicación</span>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if not grupos and not atajos %}
+<div class="vacio"><i data-lucide="search-x"></i><strong>No hay informes que coincidan</strong><span>Prueba con otra palabra o <a href="/informes">ver todos</a>.</span></div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Indicadores — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="gauge" class="dc-icon-sm"></i> Análisis e informes</p>
+    <h1 class="page-title">Indicadores de riesgo metabólico</h1>
+    <p class="page-subtitle">Cuántos tamizajes muestran diabetes o valores en rango de prediabetes, y sus promedios de glucosa y HbA1c.</p>
+  </div>
+</header>
+
+{% if solo_semilla or entorno_datos == 'ensayo' %}
+<div class="nota nota-aviso" style="margin-bottom:16px;"><i data-lucide="triangle-alert"></i>
+  <span><strong>Datos de demostración, no estadísticas clínicas.</strong> {% if solo_semilla %}Todos los tamizajes provienen de la semilla del conjunto de datos público (fuente «{{ fuentes[0][0] }}»), con fechas de {{ vivo.desde }} a {{ vivo.hasta }}, y no de pacientes atendidos.{% endif %}{% if entorno_datos == 'ensayo' %} Estás en el entorno de ensayo.{% endif %}</span></div>
+{% endif %}
+
+<form method="get" class="filter-form" aria-label="Filtros">
+  <div class="form-group" style="margin-bottom:0;"><label for="f-anio">Año del tamizaje</label>
+    <select id="f-anio" name="anio"><option value="">Todos ({{ anios|first }}–{{ anios|last }})</option>{% for a in anios %}<option value="{{ a }}"{% if a == anio_f %} selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+  <div class="form-group" style="margin-bottom:0;"><label for="f-clinica">Institución</label>
+    <select id="f-clinica" name="clinica"><option value="">Todas</option>{% for c in clinicas %}<option value="{{ c[0] }}"{% if c[0] == clinica_f %} selected{% endif %}>{{ c[1] }}</option>{% endfor %}</select></div>
+  <button type="submit" class="btn-ghost">Aplicar</button>
+  {% if anio_f or clinica_f %}<a class="btn-ghost" href="/indicadores">Quitar filtros</a>{% endif %}
+</form>
+
+<section class="kpi-grid" aria-label="Indicadores">
+  <div class="kpi"><span class="kpi-valor">{{ vivo.total|celda }}</span><span class="kpi-etiqueta">Tamizajes analizados</span><span class="kpi-pista">Años {{ vivo.desde or '—' }}–{{ vivo.hasta or '—' }}</span></div>
+  <div class="kpi kpi-alerta"><span class="kpi-valor">{{ vivo.diabetes|celda }}{% if vivo.pct_diabetes is not none %}<small> · {{ vivo.pct_diabetes }} %</small>{% endif %}</span><span class="kpi-etiqueta">Con diabetes</span><span class="kpi-pista">Diagnóstico registrado en el tamizaje</span></div>
+  <div class="kpi kpi-acento"><span class="kpi-valor">{{ vivo.prediabetes|celda }}{% if vivo.pct_prediabetes is not none %}<small> · {{ vivo.pct_prediabetes }} %</small>{% endif %}</span><span class="kpi-etiqueta">En rango de prediabetes</span><span class="kpi-pista">Sin diabetes y glucosa 100–125 mg/dL o HbA1c 5,7–6,4 %</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ vivo.glucosa if vivo.glucosa is not none else '—' }}<small> mg/dL</small></span><span class="kpi-etiqueta">Glucosa media</span></div>
+  <div class="kpi"><span class="kpi-valor">{{ vivo.hba1c if vivo.hba1c is not none else '—' }}<small> %</small></span><span class="kpi-etiqueta">HbA1c media</span></div>
+</section>
+
+<details class="nota">
+  <summary><i data-lucide="info" class="dc-icon-sm"></i><span><strong>Cómo se calculan y de dónde salen.</strong> <u>Ver detalle</u></span></summary>
+  <p><strong>Fuente:</strong> tabla de tamizajes del registro operativo ({% for f, n in fuentes %}{{ n|celda }} con origen «{{ f }}»{% if not loop.last %}, {% endif %}{% endfor %}). <strong>Período:</strong> año en que se hizo cada tamizaje (filtro «Año del tamizaje»). <strong>Cálculo:</strong> se recalcula al abrir esta página. «Con diabetes» cuenta los tamizajes con diagnóstico de diabetes; «En rango de prediabetes» cuenta los que no lo tienen pero superan los umbrales indicados. Un mismo paciente puede tener varios tamizajes.
+  {% if guardado %}<br><strong>Resumen guardado:</strong> el {{ guardado[6]|fecha }} se guardó un resumen con {{ guardado[1]|celda }} tamizajes, etiquetado como año «{{ guardado[0] }}» (es el año del cálculo, no el de los tamizajes).
+    {% if coincide is true %}Coincide con el cálculo actual.{% elif coincide is false %}<strong>No coincide con el cálculo actual:</strong> el resumen guardado está desactualizado.{% endif %}{% endif %}</p>
+</details>
+
+<div class="indicadores-tablas">
+  <section class="panel">
+    <div class="panel-head"><h2><i data-lucide="calendar-range" class="dc-icon-sm"></i> Por año del tamizaje</h2></div>
+    <div class="tabla-scroll"><table class="tabla-tarjetas">
+      <thead><tr><th>Año</th><th>Tamizajes</th><th>Con diabetes</th><th>Prediabetes</th><th>Glucosa media</th><th>HbA1c media</th></tr></thead>
+      <tbody>
+      {% for r in por_anio %}
+        <tr><td data-label="Año"><strong>{{ r[0] }}</strong></td><td data-label="Tamizajes">{{ r[1]|celda }}</td>
+          <td data-label="Con diabetes">{{ r[3]|celda }} <small class="texto-suave">({{ (100 * r[3] / r[1])|round(1) if r[1] else 0 }} %)</small></td>
+          <td data-label="Prediabetes">{{ r[2]|celda }}</td><td data-label="Glucosa">{{ r[4] }} mg/dL</td><td data-label="HbA1c">{{ r[5] }} %</td></tr>
+        {% if r[1] < 30 %}<tr class="fila-nota"><td colspan="6"><small class="texto-suave">{{ r[0] }}: solo {{ r[1] }} tamizaje(s); los porcentajes de ese año no son representativos.</small></td></tr>{% endif %}
+      {% else %}
+        <tr><td colspan="6"><div class="vacio"><strong>Sin tamizajes con estos filtros</strong></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2><i data-lucide="building-2" class="dc-icon-sm"></i> Por institución</h2></div>
+    <div class="tabla-scroll"><table class="tabla-tarjetas">
+      <thead><tr><th>Institución</th><th>Tamizajes</th><th>Con diabetes</th></tr></thead>
+      <tbody>
+      {% for r in por_clinica %}
+        <tr><td data-label="Institución"><strong>{{ r[0] }}</strong></td><td data-label="Tamizajes">{{ r[1]|celda }}</td><td data-label="Con diabetes">{{ r[2]|celda }} <small class="texto-suave">({{ (100 * r[2] / r[1])|round(1) if r[1] else 0 }} %)</small></td></tr>
+      {% else %}
+        <tr><td colspan="3"><div class="vacio"><strong>Sin datos</strong></div></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="panel" style="margin-top:16px;">
+  <div class="panel-head"><h2><i data-lucide="map" class="dc-icon-sm"></i> Por ubicación</h2></div>
+  {% if vivo.ubicaciones <= 1 and vivo.total %}
+  <p class="panel-nota"><strong>Procedencia no verificada.</strong> Todos los tamizajes tienen la misma ubicación ({{ por_region[0][0] if por_region else '—' }}): se asignó al crear la semilla, no corresponde a dónde se hicieron. Por eso esta tabla no permite comparar regiones.</p>
+  {% endif %}
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Ubicación (valor guardado)</th><th>Tamizajes</th><th>Con diabetes</th></tr></thead>
+    <tbody>
+    {% for r in por_region %}
+      <tr><td data-label="Ubicación">{{ r[0] }}</td><td data-label="Tamizajes">{{ r[1]|celda }}</td><td data-label="Con diabetes">{{ r[2]|celda }}</td></tr>
+    {% else %}
+      <tr><td colspan="3"><div class="vacio"><strong>Sin datos</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<p class="texto-suave" style="margin-top:16px;font-size:13px;">Para series más amplias (3 millones de registros analíticos) usa <a href="/informes">Informes</a> → «Riesgo metabólico por año».</p>
+{% endblock %}

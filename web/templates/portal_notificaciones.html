@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Notificaciones — Mi salud{% endblock %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Notificaciones</h1>
+    <p class="page-subtitle">Avisos de citas, diagnósticos y recetas</p>
+  </div>
+  <a href="/mi-salud" class="btn-volver">← Mi salud</a>
+</div>
+
+<div style="display:flex; flex-direction:column; gap:10px;">
+  {% for n in rows %}
+  <div class="card" style="padding:14px 16px; {% if not n[5] %}border-color:var(--color-primary);{% endif %}">
+    <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+      <div>
+        <span class="badge badge-rol">{{ n[1] }}</span>
+        <strong style="margin-left:8px;">{{ n[2] }}</strong>
+        <p style="margin:8px 0 0; color:var(--color-text-dim); font-size:13px;">{{ n[3] }}</p>
+      </div>
+      <div style="font-size:12px; color:var(--color-text-dim); text-align:right;">
+        {{ n[6]|fecha }}
+        {% if n[4] %}<br><a href="{{ n[4] }}" style="color:var(--color-primary);">Abrir →</a>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <p style="color:var(--color-text-dim);">No tienes notificaciones.</p>
+  {% endfor %}
+</div>
+
+{% endblock %}

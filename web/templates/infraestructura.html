@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% import "_gestion_macros.html" as g with context %}
+{% block title %}Infraestructura — DiabetCare{% endblock %}
+{% block content %}
+
+<header class="page-header">
+  <div class="page-header-main">
+    <p class="page-eyebrow"><i data-lucide="hospital" class="dc-icon-sm"></i> Gestión</p>
+    <h1 class="page-title">Infraestructura</h1>
+    <p class="page-subtitle">Hospitales, sedes, consultorios físicos y camas. Los cambios quedan en la auditoría.</p>
+  </div>
+</header>
+
+<section class="kpi-grid" aria-label="Resumen de infraestructura">
+  <a class="kpi kpi-enlace" href="#hospital"><span class="kpi-valor">{{ stats.hospitales }}</span><span class="kpi-etiqueta">Hospitales</span></a>
+  <a class="kpi kpi-enlace" href="#sucursal"><span class="kpi-valor">{{ stats.sucursales }}</span><span class="kpi-etiqueta">Sucursales</span></a>
+  <a class="kpi kpi-enlace" href="#consultorio"><span class="kpi-valor">{{ stats.consultorios }}</span><span class="kpi-etiqueta">Consultorios físicos</span></a>
+  <a class="kpi kpi-enlace" href="#cama"><span class="kpi-valor">{{ stats.disponibles }}<small> / {{ stats.camas }}</small></span><span class="kpi-etiqueta">Camas disponibles</span></a>
+</section>
+
+{% include "_relacion_espacios.html" %}
+
+<div class="buscador-local">
+  <label for="filtro-infra" class="sr-only">Buscar en esta página</label>
+  <i data-lucide="search" class="dc-icon-sm"></i>
+  <input type="search" id="filtro-infra" placeholder="Buscar por nombre, código o sede…" data-filtra=".panel-gestion tbody tr">
+</div>
+
+<details class="panel panel-gestion" id="hospital" open>
+  <summary class="panel-head"><h2><i data-lucide="hospital" class="dc-icon-sm"></i> Hospitales <span class="contador">{{ hospitales|length }}</span></h2>{{ g.boton_agregar('hospital', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Código</th><th>Nombre</th><th>Provincia</th><th>Dirección</th><th>Sucursales</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for h in hospitales %}
+      <tr>
+        <td data-label="Código"><strong>{{ h.codigo }}</strong></td>
+        <td data-label="Nombre">{{ h.nombre }}</td>
+        <td data-label="Provincia">{{ h.ver[0] or '—' }}</td>
+        <td class="celda-texto" data-label="Dirección">{{ h.direccion or '—' }}</td>
+        <td data-label="Sucursales">{{ h.ver[1] }}</td>
+        <td class="acciones">{{ g.boton_editar('hospital', h.registro, h.nombre) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6"><div class="vacio"><i data-lucide="hospital"></i><strong>Aún no hay hospitales</strong><span>Usa «Agregar» para registrar el primero.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+<details class="panel panel-gestion" id="sucursal" open>
+  <summary class="panel-head"><h2><i data-lucide="map-pin" class="dc-icon-sm"></i> Sucursales <span class="contador">{{ sucursales|length }}</span></h2>{{ g.boton_agregar('sucursal', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Código</th><th>Nombre</th><th>Hospital</th><th>Institución que la opera</th><th>Consultorios</th><th>Camas</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for s in sucursales %}
+      <tr>
+        <td data-label="Código"><strong>{{ s.codigo }}</strong></td>
+        <td data-label="Nombre">{{ s.nombre }}{% if s.direccion %}<br><small class="texto-suave">{{ s.direccion }}</small>{% endif %}</td>
+        <td data-label="Hospital">{{ s.ver[0] }}</td>
+        <td data-label="Institución">{{ s.ver[1] or 'Sin asignar' }}</td>
+        <td data-label="Consultorios">{{ s.ver[2] }}</td>
+        <td data-label="Camas">{{ s.ver[3] }}</td>
+        <td class="acciones">{{ g.boton_editar('sucursal', s.registro, s.nombre) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7"><div class="vacio"><i data-lucide="map-pin"></i><strong>Aún no hay sucursales</strong><span>Primero registra un hospital.</span></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+<details class="panel panel-gestion" id="consultorio" open>
+  <summary class="panel-head"><h2><i data-lucide="door-open" class="dc-icon-sm"></i> Consultorios físicos <span class="contador">{{ consultorios|length }}</span></h2>{{ g.boton_agregar('consultorio', 'Agregar') }}</summary>
+  <p class="panel-nota">Salas de atención dentro de una sucursal. No confundir con el «consultorio independiente», que es el espacio privado de un médico.</p>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Código</th><th>Nombre</th><th>Sucursal</th><th>Piso</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for c in consultorios %}
+      <tr>
+        <td data-label="Código"><strong>{{ c.codigo }}</strong></td>
+        <td data-label="Nombre">{{ c.nombre }}</td>
+        <td data-label="Sucursal">{{ c.ver[0] }}</td>
+        <td data-label="Piso">{{ c.piso if c.piso is not none else '—' }}</td>
+        <td class="acciones">{{ g.boton_editar('consultorio', c.registro, c.nombre) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="vacio"><i data-lucide="door-open"></i><strong>Aún no hay consultorios físicos</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+<details class="panel panel-gestion" id="cama" open>
+  <summary class="panel-head"><h2><i data-lucide="bed" class="dc-icon-sm"></i> Camas <span class="contador">{{ camas|length }}</span></h2>{{ g.boton_agregar('cama', 'Agregar') }}</summary>
+  <div class="tabla-scroll"><table class="tabla-tarjetas">
+    <thead><tr><th>Código</th><th>Sucursal</th><th>Tipo</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+    <tbody>
+    {% for c in camas %}
+      <tr>
+        <td data-label="Código"><strong>{{ c.codigo }}</strong></td>
+        <td data-label="Sucursal">{{ c.ver[0] }}</td>
+        <td data-label="Tipo">{{ etiquetas_cama.tipo.get(c.tipo, c.tipo) }}</td>
+        <td data-label="Estado"><span class="estado {{ {'disponible': 'estado-aten', 'ocupada': 'estado-prog'}.get(c.estado, 'estado-noas') }}">{{ etiquetas_cama.estado.get(c.estado, c.estado) }}</span></td>
+        <td class="acciones">{{ g.boton_editar('cama', c.registro, c.codigo) }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="vacio"><i data-lucide="bed"></i><strong>Aún no hay camas</strong></div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</details>
+
+{% for clave in ('hospital', 'sucursal', 'consultorio', 'cama') %}{{ g.modal(entidades[clave], opciones, '/infraestructura') }}{% endfor %}
+
+{% if form_previo %}<script type="application/json" id="form-previo">{{ form_previo|tojson }}</script>{% endif %}
+<script src="{{ url_for('static', filename='gestion.js') }}"></script>
+{% endblock %}

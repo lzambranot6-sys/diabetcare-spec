@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Cuenta sin clínica asignada — DiabetCare S.A.{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 640px;">
+  <h3 class="dc-heading-icon"><i data-lucide="shield-alert" class="dc-icon-inline dc-icon-warn"></i> Tu cuenta no tiene una clínica asignada</h3>
+  <p>Para proteger los datos de los pacientes, las cuentas de médicos y de administración
+     de clínica solo pueden ver la información de la clínica a la que pertenecen.</p>
+  <p>Pide a un administrador que vincule tu cuenta a una clínica. Mientras tanto no
+     puedes acceder a pacientes, citas ni análisis.</p>
+  <p><a class="btn-primary" href="{{ url_for('logout') }}">Cerrar sesión</a></p>
+</div>
+{% endblock %}
